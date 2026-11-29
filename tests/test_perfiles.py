@@ -567,10 +567,11 @@ def test_las_lineas_de_ndog_nwog_llevan_los_bordes_y_el_50_por_ciento():
     assert sorted((l.kind, l.price) for l in lines) == [("ndog", 104.0), ("ndog50", 103.0), ("ndoglo", 102.0)]
 
 
-def test_los_botones_de_huecos_solo_existen_en_el_perfil_barrido_nyam(tmp_path, monkeypatch):
+def test_los_botones_de_huecos_existen_en_todos_los_perfiles(tmp_path, monkeypatch):
     monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
-    plain = make_window(tmp_path, monkeypatch)
-    assert "ndog" not in plain.level_btns
+    for strategy in ("", "crt", "tbr_vwap"):
+        plain = make_window(tmp_path, monkeypatch, {"strategy": strategy} if strategy else None)
+        assert {"ndog", "nwog"} <= set(plain.level_btns)
     own = make_window(tmp_path, monkeypatch, {"strategy": "barrido_nyam"})
     assert {"ndog", "nwog"} <= set(own.level_btns)
 

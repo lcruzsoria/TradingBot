@@ -97,7 +97,7 @@ def test_la_skill_usa_la_hora_de_inicio_de_cada_activo():
     _, events = run_skill("LEVELS_PDHL_COLOR=#00ff00\n")
     p = events[-1].payload
     assert p["available"] and p["day_start"] == FOREX and len(p["days"]) == 3 and p["colors"]["pdhl"] == "#00FF00"
-    assert {line.kind for line in p["lines"]} == {"tdo", "midnight", "pdh", "pdl"}
+    assert {line.kind for line in p["lines"]} - {"ndog", "ndog50", "ndoglo", "nwog", "nwog50", "nwoglo"} == {"tdo", "midnight", "pdh", "pdl"}
     _, events = run_skill("", symbol="NAS100.r")
     assert events[-1].payload["day_start"] == INDEX and len(events[-1].payload["days"]) == 4
     _, events = run_skill("LEVELS_US_INDICES=GER40\nLEVELS_INDEX_DAY_START=19:30\n", symbol="ger40.r")
@@ -120,7 +120,7 @@ def test_los_botones_muestran_cada_nivel(tmp_path, monkeypatch):
     bus = EventBus()
     env = EnvConfig(parse("LEVELS_SHOW_PDHL=true\n"))
     win = MainWindow(bus, SkillManager(bus, Services(None, None, cfg, env), [{"type": "levels"}]), cfg, "t")
-    assert [b.text() for b in win.level_btns.values()] == ["TDO", "Midnight", "PDH/PDL"]
+    assert [b.text() for b in win.level_btns.values()] == ["TDO", "Midnight", "PDH/PDL", "NDOG", "NWOG"]
     assert win.level_btns["pdhl"].isChecked() and not win.level_btns["tdo"].isChecked()   # LEVELS_SHOW_PDHL
     ts, o, h, l = hourly(3)
     df = pd.DataFrame({"ts": ts, "open": o, "high": h, "low": l, "close": o, "time": pd.to_datetime(ts, unit="s")})

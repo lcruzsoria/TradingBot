@@ -15,7 +15,6 @@ from .daylevels import (DEFAULT_COLORS, DEFAULT_DAY_START, DEFAULT_DAYS, DEFAULT
                         SMA_SHOWS, SMA_STYLES, Line, compute, days, is_us_index, market_close, new_trading_day, parse_time, vwap)
 
 COLOR = re.compile(r"^#[0-9A-Fa-f]{6}$")
-GAP_STRATEGIES = ("barrido_nyam", "enigma369")     # perfiles de estrategia que dibujan y usan los huecos NDOG / NWOG
 GAP_NO_MID = ("enigma369",)                         # perfiles que no dibujan el 50 % del hueco (solo el hueco relleno)
 
 
@@ -130,8 +129,8 @@ class LevelsSkill(Skill):
             lines = compute(ts, df["open"].to_numpy(), df["high"].to_numpy(), df["low"].to_numpy(), ahead, start,
                             self.days)
             day_list = days(ts, ahead, start) if self.separators else []
-            if self.strategy in GAP_STRATEGIES:                  # NDOG / NWOG: solo en los perfiles que los usan (el 50 %, solo donde es objetivo)
-                lines += gap_lines(ts, df["open"].to_numpy(), df["close"].to_numpy(), ahead, Line, mid=self.strategy not in GAP_NO_MID)
+            # NDOG / NWOG en todos los perfiles (se ven con sus botones); el 50 % no se dibuja en los de GAP_NO_MID
+            lines += gap_lines(ts, df["open"].to_numpy(), df["close"].to_numpy(), ahead, Line, mid=self.strategy not in GAP_NO_MID)
         sma = df["close"].rolling(self.sma_period).mean().to_numpy()
         if available:                                        # el VWAP se reinicia cada día: con velas diarias no tiene sentido
             volume = df["tick_volume"].to_numpy() if "tick_volume" in df else np.zeros(len(df))

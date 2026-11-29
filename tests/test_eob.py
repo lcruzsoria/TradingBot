@@ -51,3 +51,15 @@ def test_filtro_de_mecha_minima():
     assert len(find_eob(*CUERPO_BEAR, min_wick_pct=28)) == 1
     assert find_eob(*CUERPO_BEAR, min_wick_pct=29) == []
     assert len(find_eob(*CUERPO_BEAR, min_wick_pct=0)) == 1
+
+
+def test_45m_se_agrupa_desde_15m_empezando_a_las_18_ny():
+    import pandas as pd
+    from tradingbot.skills.feed.datasource import aggregate_candles
+    from tradingbot.timeframes import SESSION_ANCHORED, base_timeframe
+    assert base_timeframe("45m") == "15m"
+    ts = [3600 + k * 900 for k in range(6)]                                   # 01:00 del servidor = 18:00 NY
+    df = pd.DataFrame({"ts": ts, "open": range(6), "high": range(1, 7), "low": range(6), "close": range(6),
+                       "tick_volume": [1] * 6})
+    out = aggregate_candles(df, 2700, day_offset=SESSION_ANCHORED["45m"])
+    assert list(out["ts"]) == [3600, 3600 + 2700] and list(out["open"]) == [0, 3] and list(out["close"]) == [2, 5]

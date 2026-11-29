@@ -109,9 +109,9 @@ class DemoSource:
     def load_candles(self, symbol: str, timeframe: str, progress: ProgressFn | None = None) -> pd.DataFrame:
         m = minutes(timeframe)
         scale = PRICE.get(symbol.upper(), 1.0850) / 1.0850
-        if m == 90:                                    # 90m: se agrupa desde M1, empezando a las 18:00 NY (01:00 del servidor)
+        if m in (45, 90):                              # 45m y 90m: se agrupan desde M1, empezando a las 18:00 NY (01:00 del servidor)
             df = aggregate_candles(self._minute_bars().reset_index(names="time").assign(
-                ts=lambda d: d["time"].astype("datetime64[s]").astype("int64")), 5400, day_offset=SESSION_ANCHORED["90m"])
+                ts=lambda d: d["time"].astype("datetime64[s]").astype("int64")), m * 60, day_offset=SESSION_ANCHORED[timeframe])
         elif m == 360:
             hours = self._hour_bars().copy()
             hours["ts"] = hours.index.astype("datetime64[s]").astype("int64")

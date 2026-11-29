@@ -1,15 +1,16 @@
 """Timeframes disponibles en la interfaz.
 
-Claves internas: 1m 3m 5m 15m 30m 1h 3h 4h 7h 12h 1d 1w. En pantalla se ven como M1 M3 M5 M15 M30 H1 M90 H3 H4 H6 H7 H12 1D 1W.
+Claves internas: 1m 3m 5m 15m 30m 45m 1h 90m 3h 4h 6h 7h 12h 1d 1w. En pantalla se ven como
+M1 M3 M5 M15 M30 M45 H1 M90 H3 H4 H6 H7 H12 1D 1W.
 
-MT5 no tiene H7 (solo H1, H2, H3, H4, H6, H8 y H12), así que 7h se construye agrupando velas de 1h
-(ver DERIVED y datasource.aggregate_candles).
+MT5 no tiene M45, M90 ni H7, así que se construyen agrupando velas de otro timeframe (ver DERIVED y
+datasource.aggregate_candles); 6h también se agrupa (desde 1h) para que empiece a las 18:00 de Nueva York.
 """
 from __future__ import annotations
 
 # clave -> minutos que dura la vela
 TIMEFRAMES: dict[str, int] = {
-    "1m": 1, "3m": 3, "5m": 5, "15m": 15, "30m": 30,
+    "1m": 1, "3m": 3, "5m": 5, "15m": 15, "30m": 30, "45m": 45,
     "1h": 60, "90m": 90, "3h": 180, "4h": 240, "6h": 360, "7h": 420, "12h": 720,
     "1d": 1440, "1w": 10080,
 }
@@ -23,14 +24,14 @@ NATIVE: dict[str, str] = {
 }
 
 # timeframes que MT5 no ofrece y se construyen a partir de otro: clave -> timeframe base
-DERIVED: dict[str, str] = {"7h": "1h", "90m": "15m", "6h": "1h"}
+DERIVED: dict[str, str] = {"7h": "1h", "45m": "15m", "90m": "15m", "6h": "1h"}
 
-# 90m y 6h siguen las sesiones y los cuartos de Quarterly Theory: empiezan a las 18:00 de Nueva York (01:00 del servidor,
+# 45m, 90m y 6h siguen las sesiones y los cuartos de Quarterly Theory: empiezan a las 18:00 de Nueva York (01:00 del servidor,
 # que va 7 h por delante). Con ancla = su desfase en segundos desde la medianoche del servidor (ver aggregate_candles)
-SESSION_ANCHORED: dict[str, int] = {"90m": 3600, "6h": 3600}
+SESSION_ANCHORED: dict[str, int] = {"45m": 3600, "90m": 3600, "6h": 3600}
 
 # Timeframes que solo salen en el selector de ciertos perfiles, y los que ese perfil quita: estrategia -> (añade, quita)
-HIDDEN_BY_DEFAULT = ("90m", "6h")
+HIDDEN_BY_DEFAULT = ("90m",)
 STRATEGY_TIMEFRAMES_CHANGES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {"enigma369": (("90m", "6h"), ("7h",))}
 
 

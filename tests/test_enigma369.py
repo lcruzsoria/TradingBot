@@ -196,11 +196,13 @@ def test_alineaciones_grandes_con_mes_y_aviso_previo():
     assert "Madrid" in messages.enigma_ahead(found[1], 90)
 
 
-def test_selector_de_timeframes_90m_y_6h_solo_en_enigma369():
+def test_selector_de_timeframes_90m_solo_en_enigma369_y_45m_6h_en_todos():
     import pandas as pd
     from tradingbot.timeframes import selector_timeframes, display_label
     from tradingbot.skills.feed.datasource import aggregate_candles, normalize_candles
-    assert "90m" not in selector_timeframes("crt") and "6h" not in selector_timeframes("") and "7h" in selector_timeframes("crt")
+    assert "90m" not in selector_timeframes("crt") and "7h" in selector_timeframes("crt")
+    assert all("45m" in selector_timeframes(p) and "6h" in selector_timeframes(p) for p in ("", "crt", "enigma369"))
+    assert display_label("45m") == "M45" and selector_timeframes("").index("45m") == selector_timeframes("").index("30m") + 1
     enig = selector_timeframes("enigma369")
     assert "90m" in enig and "6h" in enig and "7h" not in enig and enig.index("90m") == enig.index("1h") + 1
     assert (display_label("90m"), display_label("6h")) == ("M90", "H6")
