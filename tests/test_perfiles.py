@@ -995,3 +995,15 @@ def test_el_perfil_ventana9_55_solo_busca_su_setup_y_barrido_nyam_no_lo_ve():
     kept = strategy_skills([{"type": "cortex"}, {"type": "pattern"}, {"type": "tbr"}, {"type": "calendario"}], "ventana9_55")
     assert [(s["type"], s.get("slot")) for s in kept] == [("cortex", None), ("tbr", None), ("barrido", 4)]
     assert "ventana9_55" in BARRIDO_STRATEGIES and STRATEGY_TIMEFRAMES["ventana9_55"] == "5m"
+
+
+def test_perfil_crt_c3_vela_semanal():
+    """CRT_C3 (CRTology): con Bias (tarjeta con la predicción semanal) y Levels (NDOG / NWOG, EOB); sin motores de patrones."""
+    from tradingbot.config import STRATEGY_TIMEFRAMES, load_app_config, strategy_skills
+    cfg = load_app_config()
+    types = {s["type"] for s in strategy_skills(cfg["skills"], "crt_c3")}
+    assert {"bias", "levels", "feed"} <= types
+    assert not types & {"pattern", "tbr", "calendario", "crt"}
+    assert STRATEGY_TIMEFRAMES["crt_c3"] == "4h"
+    from tradingbot import envconfig
+    assert "XAGUSD" in envconfig.load(envconfig.ENV_FILE).section("CRT_C3").get_list("SYMBOLS", [])

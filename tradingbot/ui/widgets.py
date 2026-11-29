@@ -314,6 +314,7 @@ class BiasCard(QFrame):
         self.week_box.setObjectName("WeekBox")
         self.week_box.setLayout(week)
         week.setContentsMargins(10, 0, 0, 0)
+        self.week_box.setMinimumWidth(205)                  # «Barre PWH y vuelve 47 %» y «Máx. vie 44 % · Mín. lun 44 %» enteros
         self.week_box.setToolTip("Predicción de la vela semanal: se calcula al abrir el mercado el domingo y vale toda la semana")
         lay.addWidget(self.week_box)
         lay.addLayout(chips)
