@@ -26,6 +26,7 @@ from . import theme
 from .icons import gear_icon
 from .bias_hist import PRICE_AXIS_WIDTH, BiasHistogram
 from .enigma_stripes import EnigmaStripes
+from ..skills.levels.eob import DEFAULT_EOB_BARS, DEFAULT_EOB_BOX_BARS
 from .sma_dialog import SHOW_NAMES, SmaDialog
 from .bridge import UiBridge
 from .chart import ChartView
@@ -351,6 +352,21 @@ class MainWindow(QMainWindow):
         self.sma_cfg_btn.setToolTip("Configurar la SMA y el VWAP: cuál se muestra (uno, otro o los dos), periodos, colores y trazos")
         self.sma_cfg_btn.setVisible(levels_skill is not None)
         self.sma_cfg_btn.clicked.connect(self.open_sma_config)
+        # EOB: marca las Engulfing Outside Bar en las últimas velas descargadas del timeframe visible
+        self.eob_btn = QPushButton("EOB")
+        self.eob_btn.setProperty("chip", "true")
+        self.eob_btn.setCheckable(True)
+        self.eob_btn.setVisible(levels_skill is not None)
+        self.eob_btn.setChecked(levels_skill is not None and levels_skill.settings.get_bool("SHOW_EOB", False))
+        eob_bars = (levels_skill.settings.get_int("EOB_BARS", DEFAULT_EOB_BARS) if levels_skill is not None else None)
+        self._eob_bars = DEFAULT_EOB_BARS if eob_bars is None else eob_bars
+        box_bars = (levels_skill.settings.get_int("EOB_BOX_BARS", DEFAULT_EOB_BOX_BARS) if levels_skill is not None else None)
+        self._eob_box_bars = DEFAULT_EOB_BOX_BARS if box_bars is None else box_bars
+        self.eob_btn.setToolTip(f"EOB en las últimas {self._eob_bars} velas del timeframe visible:\n"
+                                "el cuerpo de una vela envuelve por completo la mecha de la anterior, de color contrario.\n"
+                                "Bajista: vela negra cuyo cuerpo envuelve la mecha inferior de la blanca anterior.\n"
+                                "Alcista: vela blanca cuyo cuerpo envuelve la mecha superior de la negra anterior.\n"
+                                f"La mecha envuelta se marca con un recuadro amarillo de {self._eob_box_bars} velas.")
         show = levels_skill.settings.get("SMA_SHOW", DEFAULT_SMA_SHOW).strip().lower() if levels_skill is not None else DEFAULT_SMA_SHOW
         self._sma_cfg = (30, "#00ACC1", "normal", show if show in SMA_SHOWS else DEFAULT_SMA_SHOW,
                          DEFAULT_COLORS["VWAP"], "normal")        # (periodos, color, trazo, qué mostrar, color y trazo del VWAP)
@@ -438,6 +454,7 @@ class MainWindow(QMainWindow):
         sma_row.setSpacing(4)
         sma_row.addWidget(self.sma_btn, 1)
         sma_row.addWidget(self.sma_cfg_btn)
+        sma_row.addWidget(self.eob_btn)                       # EOB, junto al botón SMA / VWAP
         if self.strategy == "crt":
             grid.addWidget(self.crt_btn, 0, 0)               # CRT va donde en los demás perfiles va la SMA
             grid.addWidget(sma_cell, 0, 3)                   # y la SMA pasa al hueco de Fibo, que este perfil no usa
@@ -479,6 +496,9 @@ class MainWindow(QMainWindow):
         self.chart.set_ma_show(self._sma_cfg[3])
         self.chart.show_sma(self.sma_btn.isChecked())
         self.sma_btn.toggled.connect(self.chart.show_sma)
+        self.chart.set_eob_bars(self._eob_bars, self._eob_box_bars)
+        self.chart.show_eob(self.eob_btn.isChecked())
+        self.eob_btn.toggled.connect(self.chart.show_eob)
         self._refresh_sma_tip()
         chart_panel.body.addWidget(self.chart, 1)
         self.chart.getPlotItem().getAxis("right").setWidth(PRICE_AXIS_WIDTH)

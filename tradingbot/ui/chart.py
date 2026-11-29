@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QGraphicsRectItem
 
 from ..clock import NY_CLOSE_SERVER_AHEAD_HOURS
 from ..skills.bias.rules import fmt_price
+from ..skills.levels.eob import DEFAULT_EOB_BARS, DEFAULT_EOB_BOX_BARS, find_eob, wick_zone
 from . import theme
 from .fmt import DIAS, fecha_hora
 
@@ -113,6 +114,7 @@ class NoTradePill(_StripePill):
 
 
 CRT_COLORS = {"long": "#26A69A", "short": "#EF5350"}      # CRT alcista (largo) en verde, bajista (corto) en rojo
+EOB_COLOR = "#FFD60A"                                     # recuadro de la mecha envuelta por una EOB
 HTF_BOX = "#C9CDD6"                                       # cajas de las velas C1 y C2 del HTF: gris claro, para no confundirlas con las velas
 CRT_PILL_OPACITY = 0.85
 CRT_RESULT_WORDS = {"objetivo": "TP", "stop": "SL", "be": "BE", "tiempo": "cerrado por tiempo", "invalido": "Invalidado",
@@ -514,6 +516,11 @@ class ChartView(pg.PlotWidget):
         self._ma_show = "sma"                     # qué dibuja el botón SMA: "sma", "vwap" o "ambos"
         self._vwap: tuple | None = None           # (valores, inicios de día, color, trazo) del último VWAP recibido
         self._vwap_item = None
+        self._eob: list[tuple[int, str]] = []     # velas EOB de las últimas velas cargadas: (índice, "bull" o "bear")
+        self._eob_bars = DEFAULT_EOB_BARS         # en cuántas de las últimas velas se buscan
+        self._eob_box_bars = DEFAULT_EOB_BOX_BARS   # largo, en velas, del recuadro de la mecha envuelta
+        self._eob_visible = False
+        self._eob_items: list = []
         self._positions: list[dict] = []          # posiciones de los patrones: {x0, x1, entry, stop, target, label, state, direction}
         self._pos_visible = True
         self._pos_items: list = []
@@ -563,6 +570,7 @@ class ChartView(pg.PlotWidget):
             self.set_levels(dict(self._levels))
         self._draw_positions()
         self._draw_crts()
+        self._draw_eob()
         self.update()
 
     def set_candles(self, df, view_bars: int | None = None, keep_view: bool = False) -> None:
@@ -581,6 +589,8 @@ class ChartView(pg.PlotWidget):
         self.set_day_levels([], [], self._day_colors)
         self.set_sma(None)
         self.set_vwap(None)
+        self._eob = find_eob(o, h, l, c, self._eob_bars)
+        self._draw_eob()
         self.set_last_price(float(c[-1]))
         vb.setLimits(xMin=-5, xMax=self._n + 60)
         self._update_crosshair()
@@ -1422,3 +1432,48 @@ class ChartView(pg.PlotWidget):
     @property
     def day_item_count(self) -> int:
         return len(self._day_items)
+
+    # -- EOB (Engulfing Outside Bar) en las últimas velas cargadas ----------------------------------------
+    def set_eob_bars(self, bars: int, box_bars: int | None = None) -> None:
+        """En cuántas de las últimas velas se buscan (0: en todas; se aplica en la próxima carga de velas)
+        y cuántas velas mide el recuadro de la mecha envuelta."""
+        self._eob_bars = max(0, int(bars))
+        if box_bars is not None:
+            self._eob_box_bars = max(1, int(box_bars))
+            self._draw_eob()
+
+    def show_eob(self, visible: bool) -> None:
+        self._eob_visible = visible
+        self._draw_eob()
+
+    def _draw_eob(self) -> None:
+        """Recuadro amarillo sobre la mecha envuelta (desde la vela anterior a la EOB y N velas a la derecha) y la etiqueta EOB."""
+        pi = self.getPlotItem()
+        for item in self._eob_items:
+            pi.removeItem(item)
+        self._eob_items.clear()
+        if not self._eob_visible or not self._eob:
+            return
+        o, h, l = self.item._o, self.item._h, self.item._l
+        if len(o) != self._n:
+            return
+        for i, side in self._eob:
+            lo, hi = wick_zone(o, h, l, i, side)
+            left = i - 1 - 0.4
+            box = QGraphicsRectItem(QRectF(left, lo, self._eob_box_bars - 0.2, max(hi - lo, 1e-9)))
+            box.setBrush(_alpha(EOB_COLOR, 40))
+            pen = QPen(_alpha(EOB_COLOR, 230), 1.2)
+            pen.setCosmetic(True)
+            box.setPen(pen)
+            box.setZValue(-5)
+            pi.addItem(box, ignoreBounds=True)
+            label = pg.TextItem("EOB", color=EOB_COLOR, anchor=(0.0, 0.0 if side == "bear" else 1.0))
+            label.setFont(QFont("", 7, QFont.Weight.Bold))
+            label.setPos(left, lo if side == "bear" else hi)
+            label.setZValue(-4)
+            pi.addItem(label, ignoreBounds=True)
+            self._eob_items += [box, label]
+
+    @property
+    def eob_count(self) -> int:
+        return len(self._eob) if self._eob_visible else 0
