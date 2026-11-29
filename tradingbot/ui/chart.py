@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QGraphicsRectItem
 from ..clock import NY_CLOSE_SERVER_AHEAD_HOURS
 from ..skills.bias.rules import fmt_price
 from ..skills.levels.eob import (DEFAULT_EOB_BARS, DEFAULT_EOB_BOX_BARS, DEFAULT_EOB_COLORS, DEFAULT_EOB_FILL,
-                                 DEFAULT_EOB_OPACITY, find_eob)
+                                 DEFAULT_EOB_MIN_WICK, DEFAULT_EOB_OPACITY, find_eob)
 from . import theme
 from .fmt import DIAS, fecha_hora
 
@@ -518,6 +518,7 @@ class ChartView(pg.PlotWidget):
         self._vwap_item = None
         self._eob: list = []                      # EOB de las últimas velas cargadas (skills.levels.eob.Eob)
         self._eob_bars = DEFAULT_EOB_BARS         # en cuántas de las últimas velas se buscan
+        self._eob_min_wick = DEFAULT_EOB_MIN_WICK   # % mínimo de la mecha marcada respecto a su vela
         self._eob_box_bars = DEFAULT_EOB_BOX_BARS   # largo, en velas, del recuadro de la mecha envuelta
         self._eob_colors = dict(DEFAULT_EOB_COLORS)   # color del recuadro de cada tipo: "mecha" y "cuerpo"
         self._eob_fill = DEFAULT_EOB_FILL
@@ -592,7 +593,7 @@ class ChartView(pg.PlotWidget):
         self.set_day_levels([], [], self._day_colors)
         self.set_sma(None)
         self.set_vwap(None)
-        self._eob = find_eob(o, h, l, c, self._eob_bars)
+        self._eob = find_eob(o, h, l, c, self._eob_bars, self._eob_min_wick)
         self._draw_eob()
         self.set_last_price(float(c[-1]))
         vb.setLimits(xMin=-5, xMax=self._n + 60)
@@ -1437,13 +1438,16 @@ class ChartView(pg.PlotWidget):
         return len(self._day_items)
 
     # -- EOB (Engulfing Outside Bar) en las últimas velas cargadas ----------------------------------------
-    def set_eob_bars(self, bars: int, box_bars: int | None = None) -> None:
-        """En cuántas de las últimas velas se buscan (0: en todas) y cuántas velas mide cada recuadro."""
+    def set_eob_bars(self, bars: int, box_bars: int | None = None, min_wick: float | None = None) -> None:
+        """En cuántas de las últimas velas se buscan (0: en todas), cuántas velas mide cada recuadro y el % mínimo
+        de la mecha marcada respecto al tamaño de su vela."""
         self._eob_bars = max(0, int(bars))
         if box_bars is not None:
             self._eob_box_bars = max(1, int(box_bars))
+        if min_wick is not None:
+            self._eob_min_wick = max(0.0, float(min_wick))
         it = self.item
-        self._eob = find_eob(it._o, it._h, it._l, it._c, self._eob_bars) if len(it._o) else []
+        self._eob = find_eob(it._o, it._h, it._l, it._c, self._eob_bars, self._eob_min_wick) if len(it._o) else []
         self._draw_eob()
 
     def set_eob_style(self, colors: dict[str, str], fill: bool, opacity: int) -> None:

@@ -13,6 +13,9 @@ Tipo "cuerpo" (recuadro azul): la MECHA de la vela cubre por completo el CUERPO 
   Alcista: una blanca cuya mecha inferior cubre todo el cuerpo de la anterior: su mínimo llega a la base de ese cuerpo
            y su apertura queda en o por encima del techo de ese cuerpo.
   El recuadro va sobre esa mecha (la que cubre el cuerpo) y empieza en la propia vela EOB.
+
+Filtro de mecha (min_wick_pct, 0-50 %): la mecha que marca el recuadro debe medir al menos ese % del tamaño total
+(máximo - mínimo) de su vela: la de C1 en el tipo "mecha" y la de C2 en el tipo "cuerpo". Con 0 vale cualquier mecha.
 """
 from __future__ import annotations
 
@@ -26,6 +29,8 @@ EOB_KINDS = ("mecha", "cuerpo")
 DEFAULT_EOB_COLORS = {"mecha": "#FFD60A", "cuerpo": "#2979FF"}   # amarillo y azul
 DEFAULT_EOB_FILL = True
 DEFAULT_EOB_OPACITY = 10     # % de opacidad del relleno: muy sutil
+DEFAULT_EOB_MIN_WICK = 0     # % mínimo de la mecha marcada respecto al tamaño de su vela (0: cualquiera)
+MAX_EOB_MIN_WICK = 50
 
 
 class Eob(NamedTuple):
@@ -37,8 +42,9 @@ class Eob(NamedTuple):
     hi: float
 
 
-def find_eob(o, h, l, c, last_n: int | None = DEFAULT_EOB_BARS) -> list[Eob]:
-    """Los EOB de los dos tipos entre las últimas last_n velas (None o 0: todas), ordenados por vela."""
+def find_eob(o, h, l, c, last_n: int | None = DEFAULT_EOB_BARS, min_wick_pct: float = DEFAULT_EOB_MIN_WICK) -> list[Eob]:
+    """Los EOB de los dos tipos entre las últimas last_n velas (None o 0: todas), ordenados por vela, cuya mecha
+    marcada mide al menos min_wick_pct % de su vela."""
     o, h, l, c = (np.asarray(a, dtype=float) for a in (o, h, l, c))
     n = len(c)
     if n < 2:
@@ -65,5 +71,9 @@ def find_eob(o, h, l, c, last_n: int | None = DEFAULT_EOB_BARS) -> list[Eob]:
             else:                          # la mecha de la EOB que cubre el cuerpo anterior
                 lo, hi = (o[i], h[i]) if side == "bear" else (l[i], o[i])
                 x0 = i
+            if min_wick_pct > 0:
+                size = h[x0] - l[x0]
+                if size <= 0 or (hi - lo) / size * 100 < min_wick_pct - 1e-9:
+                    continue
             out.append(Eob(i, side, kind, x0, float(lo), float(hi)))
     return sorted(out)

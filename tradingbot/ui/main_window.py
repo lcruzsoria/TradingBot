@@ -27,7 +27,7 @@ from .icons import gear_icon
 from .bias_hist import PRICE_AXIS_WIDTH, BiasHistogram
 from .enigma_stripes import EnigmaStripes
 from ..skills.levels.eob import (DEFAULT_EOB_BARS, DEFAULT_EOB_BOX_BARS, DEFAULT_EOB_COLORS, DEFAULT_EOB_FILL,
-                                 DEFAULT_EOB_OPACITY)
+                                 DEFAULT_EOB_MIN_WICK, DEFAULT_EOB_OPACITY, MAX_EOB_MIN_WICK)
 from .eob_dialog import EobDialog
 from .sma_dialog import SHOW_NAMES, SmaDialog
 from .bridge import UiBridge
@@ -370,7 +370,7 @@ class MainWindow(QMainWindow):
         self.eob_cfg_btn.setToolTip("Configurar el EOB: velas en las que se busca, largo de los recuadros, colores, relleno y opacidad")
         self.eob_cfg_btn.setVisible(levels_skill is not None)
         self.eob_cfg_btn.clicked.connect(self.open_eob_config)
-        self._eob_cfg = self._read_eob_cfg(levels_skill)    # (velas, largo, colores, relleno, opacidad %)
+        self._eob_cfg = self._read_eob_cfg(levels_skill)    # (velas, largo, colores, relleno, opacidad %, mecha mínima %)
         show = levels_skill.settings.get("SMA_SHOW", DEFAULT_SMA_SHOW).strip().lower() if levels_skill is not None else DEFAULT_SMA_SHOW
         self._sma_cfg = (30, "#00ACC1", "normal", show if show in SMA_SHOWS else DEFAULT_SMA_SHOW,
                          DEFAULT_COLORS["VWAP"], "normal")        # (periodos, color, trazo, qué mostrar, color y trazo del VWAP)
@@ -501,8 +501,8 @@ class MainWindow(QMainWindow):
         self.chart.set_ma_show(self._sma_cfg[3])
         self.chart.show_sma(self.sma_btn.isChecked())
         self.sma_btn.toggled.connect(self.chart.show_sma)
-        self.chart.set_eob_bars(self._eob_cfg[0], self._eob_cfg[1])
-        self.chart.set_eob_style(*self._eob_cfg[2:])
+        self.chart.set_eob_bars(self._eob_cfg[0], self._eob_cfg[1], self._eob_cfg[5])
+        self.chart.set_eob_style(*self._eob_cfg[2:5])
         self._refresh_eob_tip()
         self.chart.show_eob(self.eob_btn.isChecked())
         self.eob_btn.toggled.connect(self.chart.show_eob)
@@ -663,9 +663,10 @@ class MainWindow(QMainWindow):
             self.bus.publish("bias.recalc", {}, source="ui")
 
     @staticmethod
-    def _read_eob_cfg(levels_skill) -> tuple[int, int, dict[str, str], bool, int]:
+    def _read_eob_cfg(levels_skill) -> tuple[int, int, dict[str, str], bool, int, int]:
         if levels_skill is None:
-            return DEFAULT_EOB_BARS, DEFAULT_EOB_BOX_BARS, dict(DEFAULT_EOB_COLORS), DEFAULT_EOB_FILL, DEFAULT_EOB_OPACITY
+            return (DEFAULT_EOB_BARS, DEFAULT_EOB_BOX_BARS, dict(DEFAULT_EOB_COLORS), DEFAULT_EOB_FILL, DEFAULT_EOB_OPACITY,
+                    DEFAULT_EOB_MIN_WICK)
         st = levels_skill.settings
 
         def number(key: str, default: int) -> int:
@@ -680,14 +681,16 @@ class MainWindow(QMainWindow):
             value = st.get(f"EOB_{kind.upper()}_COLOR", default).strip()
             colors[kind] = value if theme.HEX.match(value) else default
         return (number("EOB_BARS", DEFAULT_EOB_BARS), max(1, number("EOB_BOX_BARS", DEFAULT_EOB_BOX_BARS)), colors,
-                st.get_bool("EOB_FILL", DEFAULT_EOB_FILL), max(0, min(100, number("EOB_OPACITY", DEFAULT_EOB_OPACITY))))
+                st.get_bool("EOB_FILL", DEFAULT_EOB_FILL), max(0, min(100, number("EOB_OPACITY", DEFAULT_EOB_OPACITY))),
+                max(0, min(MAX_EOB_MIN_WICK, number("EOB_MIN_WICK", DEFAULT_EOB_MIN_WICK))))
 
     def _refresh_eob_tip(self) -> None:
-        bars, box, colors, fill, opacity = self._eob_cfg
+        bars, box, colors, fill, opacity, min_wick = self._eob_cfg
         where = "todas las velas" if not bars else f"las últimas {bars} velas"
         self.eob_btn.setToolTip(
             f"EOB en {where} del timeframe visible, recuadros de {box} velas"
-            f"{f' con relleno al {opacity} %' if fill else ' sin relleno'}:\n"
+            f"{f' con relleno al {opacity} %' if fill else ' sin relleno'}, "
+            f"{f'mecha de al menos el {min_wick} % de su vela' if min_wick else 'cualquier tamaño de mecha'}:\n"
             f"Amarillo ({colors['mecha']}): el cuerpo de una vela envuelve toda la mecha de la anterior, de color contrario.\n"
             f"Azul ({colors['cuerpo']}): la mecha de una vela cubre todo el cuerpo de la anterior.\n"
             "Cada uno con su lado alcista y bajista. Pulsa la rueda (o clic derecho) para configurarlo.")
@@ -699,21 +702,23 @@ class MainWindow(QMainWindow):
             return
         self._apply_eob(*dialog.values())
 
-    def _apply_eob(self, bars: int, box_bars: int, colors: dict[str, str], fill: bool, opacity: int) -> None:
-        self._eob_cfg = (bars, box_bars, dict(colors), fill, opacity)
+    def _apply_eob(self, bars: int, box_bars: int, colors: dict[str, str], fill: bool, opacity: int,
+                   min_wick: int = DEFAULT_EOB_MIN_WICK) -> None:
+        self._eob_cfg = (bars, box_bars, dict(colors), fill, opacity, min_wick)
         try:
             for key, value in (("EOB_BARS", str(bars)), ("EOB_BOX_BARS", str(box_bars)),
                                ("EOB_MECHA_COLOR", colors["mecha"]), ("EOB_CUERPO_COLOR", colors["cuerpo"]),
-                               ("EOB_FILL", "true" if fill else "false"), ("EOB_OPACITY", str(opacity))):
+                               ("EOB_FILL", "true" if fill else "false"), ("EOB_OPACITY", str(opacity)),
+                               ("EOB_MIN_WICK", str(min_wick))):
                 envconfig.set_value(envconfig.ENV_FILE, f"LEVELS_{key}", value)
             saved = f"guardado en {envconfig.ENV_FILE.name}"
         except OSError as exc:
             saved = f"no se pudo guardar ({exc})"
-        self.chart.set_eob_bars(bars, box_bars)
+        self.chart.set_eob_bars(bars, box_bars, min_wick)
         self.chart.set_eob_style(colors, fill, opacity)
         self._refresh_eob_tip()
         self.log(f"levels: EOB en {bars or 'todas las'} velas, recuadros de {box_bars} velas, "
-                 f"{'relleno ' + str(opacity) + ' %' if fill else 'sin relleno'} ({saved})", tone="info")
+                 f"{'relleno ' + str(opacity) + ' %' if fill else 'sin relleno'}, mecha mínima {min_wick} % ({saved})", tone="info")
 
     def _refresh_sma_tip(self) -> None:
         period, color, style, show, vwap_color, vwap_style = self._sma_cfg

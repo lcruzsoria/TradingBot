@@ -6,7 +6,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QCheckBox, QColorDialog, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
                                QPushButton, QSlider, QSpinBox, QVBoxLayout)
 
-from ..skills.levels.eob import DEFAULT_EOB_COLORS
+from ..skills.levels.eob import DEFAULT_EOB_COLORS, DEFAULT_EOB_MIN_WICK, MAX_EOB_MIN_WICK
 from . import theme
 from .sma_dialog import contrast_text
 
@@ -15,7 +15,8 @@ KIND_NAMES = {"mecha": "Recuadro de la mecha envuelta por el cuerpo",
 
 
 class EobDialog(QDialog):
-    def __init__(self, parent, bars: int, box_bars: int, colors: dict[str, str], fill: bool, opacity: int) -> None:
+    def __init__(self, parent, bars: int, box_bars: int, colors: dict[str, str], fill: bool, opacity: int,
+                 min_wick: int = DEFAULT_EOB_MIN_WICK) -> None:
         super().__init__(parent)
         self.setWindowTitle("EOB")
         self.setMinimumWidth(400)
@@ -44,6 +45,17 @@ class EobDialog(QDialog):
         self.box_spin.setValue(box_bars)
         self.box_spin.setSuffix(" velas")
         form.addRow("Largo de los recuadros", self.box_spin)
+        wick_row = QHBoxLayout()
+        self.wick_slider = QSlider(Qt.Orientation.Horizontal)
+        self.wick_slider.setRange(0, MAX_EOB_MIN_WICK)
+        self.wick_slider.setValue(max(0, min(MAX_EOB_MIN_WICK, int(min_wick))))
+        self.wick_slider.setToolTip("La mecha que marca el recuadro debe medir al menos este % del tamaño de su vela "
+                                    "(máximo - mínimo): la de C1 en el amarillo y la de C2 en el azul. 0: cualquier mecha.")
+        self.wick_label = QLabel()
+        self.wick_label.setMinimumWidth(70)
+        wick_row.addWidget(self.wick_slider, 1)
+        wick_row.addWidget(self.wick_label)
+        form.addRow("Mecha mínima", wick_row)
         self.color_btns: dict[str, QPushButton] = {}
         for kind in ("mecha", "cuerpo"):
             btn = QPushButton()
@@ -70,12 +82,15 @@ class EobDialog(QDialog):
         buttons.rejected.connect(self.reject)
         root.addWidget(buttons)
         self.opacity_slider.valueChanged.connect(self._sync)
+        self.wick_slider.valueChanged.connect(self._sync)
         self.fill_check.toggled.connect(self._sync)
         self._paint()
         self._sync()
 
     def _sync(self) -> None:
         self.opacity_label.setText(f"{self.opacity_slider.value()} %")
+        wick = self.wick_slider.value()
+        self.wick_label.setText(f"{wick} %" if wick else "Cualquiera")
         self.opacity_slider.setEnabled(self.fill_check.isChecked())
 
     def _paint(self) -> None:
@@ -91,7 +106,7 @@ class EobDialog(QDialog):
             self._colors[kind] = color.name().upper()
             self._paint()
 
-    def values(self) -> tuple[int, int, dict[str, str], bool, int]:
-        """(velas en las que se buscan, largo de los recuadros, colores por tipo, relleno, opacidad %)."""
+    def values(self) -> tuple[int, int, dict[str, str], bool, int, int]:
+        """(velas en las que se buscan, largo de los recuadros, colores por tipo, relleno, opacidad %, mecha mínima %)."""
         return (self.bars_spin.value(), self.box_spin.value(), dict(self._colors), self.fill_check.isChecked(),
-                self.opacity_slider.value())
+                self.opacity_slider.value(), self.wick_slider.value())

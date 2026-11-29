@@ -41,3 +41,13 @@ def test_solo_las_ultimas_n_velas():
     o, h, l, c = (x * 3 for x in MECHA_BEAR)
     assert [e.index for e in find_eob(o, h, l, c, None)] == [1, 3, 5]
     assert [e.index for e in find_eob(o, h, l, c, 2)] == [5]
+
+
+def test_filtro_de_mecha_minima():
+    # MECHA_BEAR: mecha inferior de C1 = 5 de un rango de 11 (45 %)
+    assert len(find_eob(*MECHA_BEAR, min_wick_pct=45)) == 1
+    assert find_eob(*MECHA_BEAR, min_wick_pct=46) == []
+    # CUERPO_BEAR: mecha superior de C2 = 4.2 de un rango de 15 (28 %)
+    assert len(find_eob(*CUERPO_BEAR, min_wick_pct=28)) == 1
+    assert find_eob(*CUERPO_BEAR, min_wick_pct=29) == []
+    assert len(find_eob(*CUERPO_BEAR, min_wick_pct=0)) == 1
