@@ -13,7 +13,8 @@ from PySide6.QtWidgets import QGraphicsRectItem
 
 from ..clock import NY_CLOSE_SERVER_AHEAD_HOURS
 from ..skills.bias.rules import fmt_price
-from ..skills.levels.eob import DEFAULT_EOB_BARS, DEFAULT_EOB_BOX_BARS, find_eob, wick_zone
+from ..skills.levels.eob import (DEFAULT_EOB_BARS, DEFAULT_EOB_BOX_BARS, DEFAULT_EOB_COLORS, DEFAULT_EOB_FILL,
+                                 DEFAULT_EOB_OPACITY, find_eob)
 from . import theme
 from .fmt import DIAS, fecha_hora
 
@@ -114,7 +115,6 @@ class NoTradePill(_StripePill):
 
 
 CRT_COLORS = {"long": "#26A69A", "short": "#EF5350"}      # CRT alcista (largo) en verde, bajista (corto) en rojo
-EOB_COLOR = "#FFD60A"                                     # recuadro de la mecha envuelta por una EOB
 HTF_BOX = "#C9CDD6"                                       # cajas de las velas C1 y C2 del HTF: gris claro, para no confundirlas con las velas
 CRT_PILL_OPACITY = 0.85
 CRT_RESULT_WORDS = {"objetivo": "TP", "stop": "SL", "be": "BE", "tiempo": "cerrado por tiempo", "invalido": "Invalidado",
@@ -516,9 +516,12 @@ class ChartView(pg.PlotWidget):
         self._ma_show = "sma"                     # qué dibuja el botón SMA: "sma", "vwap" o "ambos"
         self._vwap: tuple | None = None           # (valores, inicios de día, color, trazo) del último VWAP recibido
         self._vwap_item = None
-        self._eob: list[tuple[int, str]] = []     # velas EOB de las últimas velas cargadas: (índice, "bull" o "bear")
+        self._eob: list = []                      # EOB de las últimas velas cargadas (skills.levels.eob.Eob)
         self._eob_bars = DEFAULT_EOB_BARS         # en cuántas de las últimas velas se buscan
         self._eob_box_bars = DEFAULT_EOB_BOX_BARS   # largo, en velas, del recuadro de la mecha envuelta
+        self._eob_colors = dict(DEFAULT_EOB_COLORS)   # color del recuadro de cada tipo: "mecha" y "cuerpo"
+        self._eob_fill = DEFAULT_EOB_FILL
+        self._eob_opacity = DEFAULT_EOB_OPACITY       # % de opacidad del relleno
         self._eob_visible = False
         self._eob_items: list = []
         self._positions: list[dict] = []          # posiciones de los patrones: {x0, x1, entry, stop, target, label, state, direction}
@@ -1435,41 +1438,48 @@ class ChartView(pg.PlotWidget):
 
     # -- EOB (Engulfing Outside Bar) en las últimas velas cargadas ----------------------------------------
     def set_eob_bars(self, bars: int, box_bars: int | None = None) -> None:
-        """En cuántas de las últimas velas se buscan (0: en todas; se aplica en la próxima carga de velas)
-        y cuántas velas mide el recuadro de la mecha envuelta."""
+        """En cuántas de las últimas velas se buscan (0: en todas) y cuántas velas mide cada recuadro."""
         self._eob_bars = max(0, int(bars))
         if box_bars is not None:
             self._eob_box_bars = max(1, int(box_bars))
-            self._draw_eob()
+        it = self.item
+        self._eob = find_eob(it._o, it._h, it._l, it._c, self._eob_bars) if len(it._o) else []
+        self._draw_eob()
+
+    def set_eob_style(self, colors: dict[str, str], fill: bool, opacity: int) -> None:
+        """Color del recuadro de cada tipo ("mecha", "cuerpo"), si lleva relleno y su opacidad en %."""
+        self._eob_colors = {**DEFAULT_EOB_COLORS, **colors}
+        self._eob_fill = fill
+        self._eob_opacity = max(0, min(100, int(opacity)))
+        self._draw_eob()
 
     def show_eob(self, visible: bool) -> None:
         self._eob_visible = visible
         self._draw_eob()
 
     def _draw_eob(self) -> None:
-        """Recuadro amarillo sobre la mecha envuelta (desde la vela anterior a la EOB y N velas a la derecha) y la etiqueta EOB."""
+        """Un recuadro por EOB sobre su mecha (amarilla: la envuelta por el cuerpo; azul: la que cubre el cuerpo anterior),
+        de N velas de largo, con la etiqueta EOB."""
         pi = self.getPlotItem()
         for item in self._eob_items:
             pi.removeItem(item)
         self._eob_items.clear()
         if not self._eob_visible or not self._eob:
             return
-        o, h, l = self.item._o, self.item._h, self.item._l
-        if len(o) != self._n:
-            return
-        for i, side in self._eob:
-            lo, hi = wick_zone(o, h, l, i, side)
-            left = i - 1 - 0.4
-            box = QGraphicsRectItem(QRectF(left, lo, self._eob_box_bars - 0.2, max(hi - lo, 1e-9)))
-            box.setBrush(_alpha(EOB_COLOR, 40))
-            pen = QPen(_alpha(EOB_COLOR, 230), 1.2)
+        fill_alpha = round(self._eob_opacity * 2.55) if self._eob_fill else 0
+        for e in self._eob:
+            color = self._eob_colors.get(e.kind, DEFAULT_EOB_COLORS[e.kind])
+            left = e.x0 - 0.4
+            box = QGraphicsRectItem(QRectF(left, e.lo, self._eob_box_bars - 0.2, max(e.hi - e.lo, 1e-9)))
+            box.setBrush(_alpha(color, fill_alpha))
+            pen = QPen(_alpha(color, 230), 1.2)
             pen.setCosmetic(True)
             box.setPen(pen)
             box.setZValue(-5)
             pi.addItem(box, ignoreBounds=True)
-            label = pg.TextItem("EOB", color=EOB_COLOR, anchor=(0.0, 0.0 if side == "bear" else 1.0))
+            label = pg.TextItem("EOB", color=color, anchor=(1.0, 0.0 if e.side == "bear" else 1.0))   # en el extremo derecho
             label.setFont(QFont("", 7, QFont.Weight.Bold))
-            label.setPos(left, lo if side == "bear" else hi)
+            label.setPos(left + self._eob_box_bars - 0.2, e.lo if e.side == "bear" else e.hi)
             label.setZValue(-4)
             pi.addItem(label, ignoreBounds=True)
             self._eob_items += [box, label]

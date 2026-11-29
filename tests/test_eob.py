@@ -1,29 +1,43 @@
-from tradingbot.skills.levels.eob import find_eob, wick_zone
+from tradingbot.skills.levels.eob import find_eob
 
-# Captura: blanca con mechas largas (o 100, h 106, l 95, c 104.5); negra que abre en 104.5 y cierra bajo 95
-BEAR = ([100, 104.5], [106, 104.6], [95, 92], [104.5, 92.5])
-# Espejo: negra (o 104.5, h 110, l 99, c 100); blanca que abre en 100 y cierra sobre 110
-BULL = ([104.5, 100], [110, 112], [99, 99.8], [100, 111])
-
-
-def test_eob_bajista_como_en_la_captura():
-    assert find_eob(*BEAR) == [(1, "bear")]
-    assert wick_zone(BEAR[0], BEAR[1], BEAR[2], 1, "bear") == (95, 100)     # mecha inferior de la blanca
-
-
-def test_eob_alcista_envuelve_la_mecha_superior_de_la_negra():
-    assert find_eob(*BULL) == [(1, "bull")]
-    assert wick_zone(BULL[0], BULL[1], BULL[2], 1, "bull") == (104.5, 110)
+# Captura 1: blanca con mechas largas (o 100, h 106, l 95, c 104.5); negra que abre en 104.5 y cierra bajo 95
+MECHA_BEAR = ([100, 104.5], [106, 104.6], [95, 92], [104.5, 92.5])
+# Su espejo: negra (o 104.5, h 110, l 99, c 100); blanca que abre en 100 y cierra sobre 110
+MECHA_BULL = ([104.5, 100], [110, 112], [99, 99.8], [100, 111])
+# Captura 2: negra (o 104, h 108, l 98, c 101); negra cuya mecha superior (100.8 -> 105) cubre el cuerpo 101-104
+CUERPO_BEAR = ([104, 100.8], [108, 105], [98, 90], [101, 91])
+# Su espejo: blanca (o 101, c 104); blanca cuya mecha inferior (100 -> 104.2) cubre el cuerpo 101-104
+CUERPO_BULL = ([101, 104.2], [107, 115], [97, 100], [104, 114])
 
 
-def test_no_es_eob_si_el_cuerpo_no_envuelve_toda_la_mecha():
-    assert find_eob([100, 104.5], [106, 104.6], [95, 94], [104.5, 96]) == []      # no llega al mínimo
-    assert find_eob([100, 99], [106, 99.5], [95, 92], [104.5, 92.5]) == []        # abre por debajo de la base del cuerpo
-    assert find_eob([104.5, 104], [106, 104.6], [95, 92], [100, 92.5]) == []      # las dos negras
-    assert find_eob([104.5, 105], [110, 112], [99, 99.8], [100, 111]) == []       # la blanca abre dentro de la mecha
+def test_mecha_bajista_como_en_la_primera_captura():
+    [e] = find_eob(*MECHA_BEAR)
+    assert (e.index, e.side, e.kind, e.x0, e.lo, e.hi) == (1, "bear", "mecha", 0, 95, 100)   # mecha inferior de la blanca
+
+
+def test_mecha_alcista_envuelve_la_mecha_superior_de_la_negra():
+    [e] = find_eob(*MECHA_BULL)
+    assert (e.side, e.kind, e.x0, e.lo, e.hi) == ("bull", "mecha", 0, 104.5, 110)
+
+
+def test_cuerpo_bajista_como_en_la_segunda_captura():
+    [e] = find_eob(*CUERPO_BEAR)
+    assert (e.index, e.side, e.kind, e.x0, e.lo, e.hi) == (1, "bear", "cuerpo", 1, 100.8, 105)   # su mecha superior
+
+
+def test_cuerpo_alcista_espejo():
+    [e] = find_eob(*CUERPO_BULL)
+    assert (e.side, e.kind, e.x0, e.lo, e.hi) == ("bull", "cuerpo", 1, 100, 104.2)
+
+
+def test_no_es_eob_si_no_envuelve_o_no_cubre_del_todo():
+    assert find_eob([100, 104.5], [106, 104.6], [95, 94], [104.5, 96]) == []      # el cuerpo no llega al mínimo
+    assert find_eob([104.5, 104], [106, 104.6], [95, 92], [100, 92.5]) == []      # dos negras sin mecha que cubra
+    assert find_eob([104, 100.8], [108, 103], [98, 90], [101, 91]) == []          # la mecha no llega al techo del cuerpo
+    assert find_eob([104, 102], [108, 105], [98, 90], [101, 91]) == []            # abre dentro del cuerpo anterior
 
 
 def test_solo_las_ultimas_n_velas():
-    o, h, l, c = (x * 3 for x in BEAR)
-    assert [i for i, _ in find_eob(o, h, l, c, None)] == [1, 3, 5]
-    assert [i for i, _ in find_eob(o, h, l, c, 2)] == [5]
+    o, h, l, c = (x * 3 for x in MECHA_BEAR)
+    assert [e.index for e in find_eob(o, h, l, c, None)] == [1, 3, 5]
+    assert [e.index for e in find_eob(o, h, l, c, 2)] == [5]

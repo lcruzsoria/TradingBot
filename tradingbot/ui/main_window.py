@@ -26,7 +26,9 @@ from . import theme
 from .icons import gear_icon
 from .bias_hist import PRICE_AXIS_WIDTH, BiasHistogram
 from .enigma_stripes import EnigmaStripes
-from ..skills.levels.eob import DEFAULT_EOB_BARS, DEFAULT_EOB_BOX_BARS
+from ..skills.levels.eob import (DEFAULT_EOB_BARS, DEFAULT_EOB_BOX_BARS, DEFAULT_EOB_COLORS, DEFAULT_EOB_FILL,
+                                 DEFAULT_EOB_OPACITY)
+from .eob_dialog import EobDialog
 from .sma_dialog import SHOW_NAMES, SmaDialog
 from .bridge import UiBridge
 from .chart import ChartView
@@ -352,21 +354,23 @@ class MainWindow(QMainWindow):
         self.sma_cfg_btn.setToolTip("Configurar la SMA y el VWAP: cuál se muestra (uno, otro o los dos), periodos, colores y trazos")
         self.sma_cfg_btn.setVisible(levels_skill is not None)
         self.sma_cfg_btn.clicked.connect(self.open_sma_config)
-        # EOB: marca las Engulfing Outside Bar en las últimas velas descargadas del timeframe visible
+        # EOB: marca en las últimas velas descargadas los dos patrones de dos velas (mecha envuelta y cuerpo cubierto)
         self.eob_btn = QPushButton("EOB")
         self.eob_btn.setProperty("chip", "true")
         self.eob_btn.setCheckable(True)
         self.eob_btn.setVisible(levels_skill is not None)
         self.eob_btn.setChecked(levels_skill is not None and levels_skill.settings.get_bool("SHOW_EOB", False))
-        eob_bars = (levels_skill.settings.get_int("EOB_BARS", DEFAULT_EOB_BARS) if levels_skill is not None else None)
-        self._eob_bars = DEFAULT_EOB_BARS if eob_bars is None else eob_bars
-        box_bars = (levels_skill.settings.get_int("EOB_BOX_BARS", DEFAULT_EOB_BOX_BARS) if levels_skill is not None else None)
-        self._eob_box_bars = DEFAULT_EOB_BOX_BARS if box_bars is None else box_bars
-        self.eob_btn.setToolTip(f"EOB en las últimas {self._eob_bars} velas del timeframe visible:\n"
-                                "el cuerpo de una vela envuelve por completo la mecha de la anterior, de color contrario.\n"
-                                "Bajista: vela negra cuyo cuerpo envuelve la mecha inferior de la blanca anterior.\n"
-                                "Alcista: vela blanca cuyo cuerpo envuelve la mecha superior de la negra anterior.\n"
-                                f"La mecha envuelta se marca con un recuadro amarillo de {self._eob_box_bars} velas.")
+        self.eob_btn.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.eob_btn.customContextMenuRequested.connect(lambda _pos: self.open_eob_config())
+        self.eob_cfg_btn = QPushButton()                    # rueda: abre la ventana del EOB (velas, largo, colores y relleno)
+        self.eob_cfg_btn.setIcon(gear_icon(theme.TEXT))
+        self.eob_cfg_btn.setIconSize(QSize(16, 16))
+        self.eob_cfg_btn.setProperty("chip", "true")
+        self.eob_cfg_btn.setFixedWidth(30)
+        self.eob_cfg_btn.setToolTip("Configurar el EOB: velas en las que se busca, largo de los recuadros, colores, relleno y opacidad")
+        self.eob_cfg_btn.setVisible(levels_skill is not None)
+        self.eob_cfg_btn.clicked.connect(self.open_eob_config)
+        self._eob_cfg = self._read_eob_cfg(levels_skill)    # (velas, largo, colores, relleno, opacidad %)
         show = levels_skill.settings.get("SMA_SHOW", DEFAULT_SMA_SHOW).strip().lower() if levels_skill is not None else DEFAULT_SMA_SHOW
         self._sma_cfg = (30, "#00ACC1", "normal", show if show in SMA_SHOWS else DEFAULT_SMA_SHOW,
                          DEFAULT_COLORS["VWAP"], "normal")        # (periodos, color, trazo, qué mostrar, color y trazo del VWAP)
@@ -455,6 +459,7 @@ class MainWindow(QMainWindow):
         sma_row.addWidget(self.sma_btn, 1)
         sma_row.addWidget(self.sma_cfg_btn)
         sma_row.addWidget(self.eob_btn)                       # EOB, junto al botón SMA / VWAP
+        sma_row.addWidget(self.eob_cfg_btn)
         if self.strategy == "crt":
             grid.addWidget(self.crt_btn, 0, 0)               # CRT va donde en los demás perfiles va la SMA
             grid.addWidget(sma_cell, 0, 3)                   # y la SMA pasa al hueco de Fibo, que este perfil no usa
@@ -496,7 +501,9 @@ class MainWindow(QMainWindow):
         self.chart.set_ma_show(self._sma_cfg[3])
         self.chart.show_sma(self.sma_btn.isChecked())
         self.sma_btn.toggled.connect(self.chart.show_sma)
-        self.chart.set_eob_bars(self._eob_bars, self._eob_box_bars)
+        self.chart.set_eob_bars(self._eob_cfg[0], self._eob_cfg[1])
+        self.chart.set_eob_style(*self._eob_cfg[2:])
+        self._refresh_eob_tip()
         self.chart.show_eob(self.eob_btn.isChecked())
         self.eob_btn.toggled.connect(self.chart.show_eob)
         self._refresh_sma_tip()
@@ -654,6 +661,59 @@ class MainWindow(QMainWindow):
         self.log(f"bias: reglas actualizadas - {listing}; umbral ±{min_score:g} ({saved})", tone="info")
         if self.candles is not None:
             self.bus.publish("bias.recalc", {}, source="ui")
+
+    @staticmethod
+    def _read_eob_cfg(levels_skill) -> tuple[int, int, dict[str, str], bool, int]:
+        if levels_skill is None:
+            return DEFAULT_EOB_BARS, DEFAULT_EOB_BOX_BARS, dict(DEFAULT_EOB_COLORS), DEFAULT_EOB_FILL, DEFAULT_EOB_OPACITY
+        st = levels_skill.settings
+
+        def number(key: str, default: int) -> int:
+            try:
+                value = st.get_int(key, default)
+            except ValueError:
+                value = default
+            return default if value is None else value
+
+        colors = {}
+        for kind, default in DEFAULT_EOB_COLORS.items():
+            value = st.get(f"EOB_{kind.upper()}_COLOR", default).strip()
+            colors[kind] = value if theme.HEX.match(value) else default
+        return (number("EOB_BARS", DEFAULT_EOB_BARS), max(1, number("EOB_BOX_BARS", DEFAULT_EOB_BOX_BARS)), colors,
+                st.get_bool("EOB_FILL", DEFAULT_EOB_FILL), max(0, min(100, number("EOB_OPACITY", DEFAULT_EOB_OPACITY))))
+
+    def _refresh_eob_tip(self) -> None:
+        bars, box, colors, fill, opacity = self._eob_cfg
+        where = "todas las velas" if not bars else f"las últimas {bars} velas"
+        self.eob_btn.setToolTip(
+            f"EOB en {where} del timeframe visible, recuadros de {box} velas"
+            f"{f' con relleno al {opacity} %' if fill else ' sin relleno'}:\n"
+            f"Amarillo ({colors['mecha']}): el cuerpo de una vela envuelve toda la mecha de la anterior, de color contrario.\n"
+            f"Azul ({colors['cuerpo']}): la mecha de una vela cubre todo el cuerpo de la anterior.\n"
+            "Cada uno con su lado alcista y bajista. Pulsa la rueda (o clic derecho) para configurarlo.")
+
+    def open_eob_config(self) -> None:
+        """Ventana del botón EOB; se aplica al momento y se guarda en tradingbot.env."""
+        dialog = EobDialog(self, *self._eob_cfg)
+        if dialog.exec() != dialog.DialogCode.Accepted:
+            return
+        self._apply_eob(*dialog.values())
+
+    def _apply_eob(self, bars: int, box_bars: int, colors: dict[str, str], fill: bool, opacity: int) -> None:
+        self._eob_cfg = (bars, box_bars, dict(colors), fill, opacity)
+        try:
+            for key, value in (("EOB_BARS", str(bars)), ("EOB_BOX_BARS", str(box_bars)),
+                               ("EOB_MECHA_COLOR", colors["mecha"]), ("EOB_CUERPO_COLOR", colors["cuerpo"]),
+                               ("EOB_FILL", "true" if fill else "false"), ("EOB_OPACITY", str(opacity))):
+                envconfig.set_value(envconfig.ENV_FILE, f"LEVELS_{key}", value)
+            saved = f"guardado en {envconfig.ENV_FILE.name}"
+        except OSError as exc:
+            saved = f"no se pudo guardar ({exc})"
+        self.chart.set_eob_bars(bars, box_bars)
+        self.chart.set_eob_style(colors, fill, opacity)
+        self._refresh_eob_tip()
+        self.log(f"levels: EOB en {bars or 'todas las'} velas, recuadros de {box_bars} velas, "
+                 f"{'relleno ' + str(opacity) + ' %' if fill else 'sin relleno'} ({saved})", tone="info")
 
     def _refresh_sma_tip(self) -> None:
         period, color, style, show, vwap_color, vwap_style = self._sma_cfg
