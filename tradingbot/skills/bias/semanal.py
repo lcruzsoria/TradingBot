@@ -27,6 +27,12 @@ XAGUSD, 2000-2026), validado walk-forward desde 2010 (cada año se predice solo 
   a 36 %), porque lo que aporta ya lo recoge dónde cerró la vela -1. Y como regla de dirección semanal acierta un 51 %,
   menos que decir siempre alcista (55 %): tras un cierre con cuerpo por debajo de la vela -2, la siguiente semana fue
   alcista el 57 % de las veces (en semanal domina la reversión, no la continuación).
+- La lente de Romeo (CRTology ep.2): lunes a miércoles, consolidación y manipulación (turtle soup de la consolidación)
+  hacia un nivel clave semanal o diario emparejado con un viejo mínimo (o máximo); de miércoles a viernes, la explosión.
+  Un nivel clave de un timeframe produce la expansión del inferior: semanal → diario, diario → H4, H4 → H1/M15 (el
+  market maker model de ICT en ese timeframe). Se dibuja así, pero el reparto por días no es una ventaja: en el
+  histórico el primer extremo cae de lunes a miércoles y el segundo de miércoles a viernes el 87 % de las semanas, y en
+  un paseo aleatorio el 90 %. La ventaja está en el nivel donde gira la manipulación, no en el día.
 - La dirección de la vela, su tipo y qué extremo se hace primero no se predicen mejor que el azar.
 """
 from __future__ import annotations
@@ -234,6 +240,18 @@ class WeeklyForecast:
         return (f"Vela -1 frente a -2: {self.prev_relation.lower()} → regla de sesgo {rule}; en {_miles(n)} semanas así, "
                 f"la siguiente fue alcista el {up:.0%} (base {BULL_RATE:.0%}), tomó el PWH el {th:.0%} y el PWL el {tl:.0%}")
 
+    def lens_text(self, fmt=lambda x: f"{x:g}") -> str:
+        """Lente de Romeo: dónde se espera la manipulación y hacia dónde la explosión (market maker model del TF inferior)."""
+        k = self.sketch()
+        bull = k.close >= k.open
+        man, exp = (k.low, k.high) if bull else (k.high, k.low)
+        mlev, elev = (k.low_level, k.high_level) if bull else (k.high_level, k.low_level)
+        old = "un viejo mínimo" if bull else "un viejo máximo"
+        return (f"Manipulación lun-mié {'a la baja' if bull else 'al alza'} hacia {fmt(man)}"
+                f"{' (' + mlev + ')' if mlev else ''}, nivel clave a emparejar con {old}; explosión "
+                f"{'alcista' if bull else 'bajista'} mié-vie hacia {fmt(exp)}{' (' + elev + ')' if elev else ''}: MMM "
+                f"{'alcista' if bull else 'bajista'} en D1 si el nivel es semanal, en H4 si es diario")
+
     def summary(self, fmt=lambda x: f"{x:g}") -> str:
         """Una línea: lo que se pone en el Excel y en el registro."""
         k = self.sketch()
@@ -263,6 +281,7 @@ class WeeklyForecast:
                 f"({max(h):.0%}) y el mínimo el {DAYS[int(np.argmax(l))]} ({max(l):.0%}). Vela esquemática del escenario "
                 f"«{k.scenario}»: mínimo el {DAYS[k.low_day]} hacia {k.low:g}{' (' + k.low_level + ')' if k.low_level else ''}, "
                 f"máximo el {DAYS[k.high_day]} hacia {k.high:g}{' (' + k.high_level + ')' if k.high_level else ''}. "
+                f"Lente de Romeo: {self.lens_text()}. "
                 f"{self.prev_text + ' (contexto: no cambia la predicción, porque en la validación no la mejoró). ' if self.prev_text else ''}"
                 f"La dirección por sí sola no se pronostica: el {BULL_RATE:.0%} de las semanas son alcistas y ningún "
                 f"modelo lo mejoró. Validado walk-forward desde 2010 con {_miles(WEEKS)} semanas de 7 activos "

@@ -254,7 +254,8 @@ def build_excel(sem: pd.DataFrame, dias: pd.DataFrame, path: Path, symbol: str, 
     fmt |= {"Semana (lunes)": "dd/mm/yyyy", "Fecha y hora del máximo (NY)": "ddd dd/mm/yyyy hh:mm",
             "Fecha y hora del mínimo (NY)": "ddd dd/mm/yyyy hh:mm", "Mecha superior %": "0%", "Cuerpo %": "0%",
             "Mecha inferior %": "0%", f"Rango ({unit})": "0.0", f"Cuerpo ({unit})": "0.0;-0.0", f"Distancia al nivel ({unit})": "0.0"}
-    widths = {PRED: 70, "¿Acertó la relación CRT?": 12, "¿Máximo en su zona?": 11, "¿Mínimo en su zona?": 11,
+    fmt[GRADE] = "0%"
+    widths = {PRED: 70, LENS: 60, GRADE: 10, "Valoración": 10, "¿Lado previsto?": 10, "¿Patrón de la lente?": 10, "¿Acertó la relación CRT?": 12, "¿Máximo en su zona?": 11, "¿Mínimo en su zona?": 11,
               "¿Día del máximo?": 10, "¿Día del mínimo?": 10, "Fecha y hora del máximo (NY)": 22, "Fecha y hora del mínimo (NY)": 22, "Tipo de vela semanal": 24,
               "Tipo de vela sem. anterior": 24, "Relación con sem. anterior (CRT)": 26, "Nivel clave de la reversión": 28,
               "Nivel en el otro extremo": 28, "Interacción otro extremo": 26, "Errores de ejecución": 34, "Notas": 40,
@@ -343,9 +344,19 @@ def build_excel(sem: pd.DataFrame, dias: pd.DataFrame, path: Path, symbol: str, 
                      (f"=B{r}/COUNTA({rng('Relación con sem. anterior (CRT)')})", "0%")])
     if PRED in cols:
         block("Predicción del domingo: aciertos (la tabla se ajustó con todo el histórico)", ["Comprobación", "Sí", "%"],
-              ["¿Acertó la relación CRT?", "¿Máximo en su zona?", "¿Mínimo en su zona?", "¿Día del máximo?", "¿Día del mínimo?"],
+              list(WEIGHTS),
               lambda r: [(f'=COUNTIF(INDIRECT("Semanas!"&ADDRESS(2,MATCH($A{r},Semanas!$1:$1,0))&":"&ADDRESS({n},MATCH($A{r},Semanas!$1:$1,0))),"Sí")', "0"),
                          (f'=B{r}/COUNTIF(INDIRECT("Semanas!"&ADDRESS(2,MATCH($A{r},Semanas!$1:$1,0))&":"&ADDRESS({n},MATCH($A{r},Semanas!$1:$1,0))),"?*")', "0%")])
+    if GRADE in cols:
+        block("Grado de acierto de la predicción (pesos: lado 20, CRT 15, zonas 15 + 15, días 10 + 10, lente 15)",
+              ["Medida", "Valor", ""], ["Grado medio", "Referencia: predicción ingenua", "Semanas con valoración alta (≥ 70 %)", "Semanas con valoración media",
+                                        "Semanas con valoración baja (< 40 %)"],
+              lambda r: [(f"=AVERAGE({rng(GRADE)})", "0%"), ("", "@")] if rs.cell(row=r, column=1).value == "Grado medio" else
+              [(round(sum(NAIVE) / len(NAIVE), 4) if NAIVE else "", "0%"),
+               ("siempre «rompe PWH», alcista, máx. viernes, mín. lunes, mismas zonas", "@")]
+              if rs.cell(row=r, column=1).value.startswith("Referencia") else
+              [(f'=COUNTIF({rng("Valoración")},"{ {"Semanas con valoración alta (≥ 70 %)": "Alta", "Semanas con valoración media": "Media"}.get(rs.cell(row=r, column=1).value, "Baja") }")', "0"),
+               (f'=B{r}/COUNTA({rng("Valoración")})', "0%")])
     names = sem["Nivel clave de la reversión"].dropna().value_counts().index.tolist()
     block("Nivel clave que lanzó la reversión (extremo que se hizo primero)", ["Nivel", "Semanas", "%", "Barrido", "Toque"], names,
           lambda r: [(f'=COUNTIF({rng("Nivel clave de la reversión")},$A{r})', "0"),
@@ -421,6 +432,11 @@ def build_excel(sem: pd.DataFrame, dias: pd.DataFrame, path: Path, symbol: str, 
 
 
 PRED = "Predicción del domingo (Claude)"
+NAIVE: list[float] = []                # grado de la predicción ingenua de cada semana (referencia del Resumen)
+LENS = "Lente de Romeo (esperado)"
+GRADE = "Grado de acierto"
+WEIGHTS = {"¿Lado previsto?": 20, "¿Acertó la relación CRT?": 15, "¿Máximo en su zona?": 15, "¿Mínimo en su zona?": 15,
+           "¿Día del máximo?": 10, "¿Día del mínimo?": 10, "¿Patrón de la lente?": 15}
 DIA_IDX = {"Domingo": 0, "Lunes": 0, "Martes": 1, "Miércoles": 2, "Jueves": 3, "Viernes": 4}
 
 
@@ -433,32 +449,47 @@ def add_predictions(sem: pd.DataFrame, symbol: str, decimals: int) -> str | None
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from prediccion_vela_semanal import weekly
-    from tradingbot.skills.bias.semanal import CRT_NAMES, predict, trading_monday
+    from tradingbot.skills.bias.semanal import CRT_NAMES, SIDE_OF, predict, trading_monday
 
+    NAIVE.clear()
     w = weekly(symbol)
     fmt = (lambda x: f"{x:.{decimals}f}")
-    preds, checks = [], []
     yes = lambda b: "Sí" if b else "No"                              # noqa: E731
+    rows = []
     for _, r in sem.iterrows():
         monday = pd.Timestamp(r["Semana (lunes)"])
         prev = w[w["week"] < monday]
         fc = predict(prev["open"], prev["high"], prev["low"], prev["close"], monday.date(), r["Apertura"])
         if fc is None:
-            preds.append("")
-            checks.append(("",) * 5)
+            rows.append({})
             continue
-        preds.append(fc.summary(fmt))
         hz, lz = sorted((fc.high_zone[0], fc.high_zone[2])), sorted((fc.low_zone[0], fc.low_zone[2]))
         k = fc.sketch()
+        side = SIDE_OF[fc.top]
+        th, tl = r["Máximo"] > fc.pwh, r["Mínimo"] < fc.pwl
+        side_ok = {"pwh": th and not tl, "pwl": tl and not th, "ambos": th and tl, "ninguno": not th and not tl}[side]
+        bull = k.close >= k.open
+        first_low = r["Primero se hizo"] == "Mínimo"
+        dmax, dmin = DIA_IDX[r["Día del máximo"]], DIA_IDX[r["Día del mínimo"]]
+        man, exp = (dmin, dmax) if first_low else (dmax, dmin)
+        lens = first_low == bull and man <= 2 <= exp                   # manipulación lun-mié y explosión mié-vie, en el sentido previsto
         real = r.get("Relación con sem. anterior (CRT)")
-        checks.append((yes(real == CRT_NAMES[fc.top]) if isinstance(real, str) else "",
-                       yes(hz[0] <= r["Máximo"] <= hz[1]), yes(lz[0] <= r["Mínimo"] <= lz[1]),
-                       yes(DIA_IDX[r["Día del máximo"]] == k.high_day), yes(DIA_IDX[r["Día del mínimo"]] == k.low_day)))
+        checks = {"¿Lado previsto?": side_ok, "¿Acertó la relación CRT?": real == CRT_NAMES[fc.top] if isinstance(real, str) else None,
+                  "¿Máximo en su zona?": hz[0] <= r["Máximo"] <= hz[1], "¿Mínimo en su zona?": lz[0] <= r["Mínimo"] <= lz[1],
+                  "¿Día del máximo?": dmax == k.high_day, "¿Día del mínimo?": dmin == k.low_day, "¿Patrón de la lente?": lens}
+        naive = {"¿Lado previsto?": th and not tl, "¿Acertó la relación CRT?": real == CRT_NAMES[3] if isinstance(real, str) else None,
+                 "¿Máximo en su zona?": checks["¿Máximo en su zona?"], "¿Mínimo en su zona?": checks["¿Mínimo en su zona?"],
+                 "¿Día del máximo?": dmax == 4, "¿Día del mínimo?": dmin == 0, "¿Patrón de la lente?": first_low and man <= 2 <= exp}
+        nv = {c: v for c, v in naive.items() if v is not None}
+        NAIVE.append(sum(WEIGHTS[c] for c, v in nv.items() if v) / sum(WEIGHTS[c] for c in nv))
+        valid = {c: v for c, v in checks.items() if v is not None}
+        grade = sum(WEIGHTS[c] for c, v in valid.items() if v) / sum(WEIGHTS[c] for c in valid)
+        rows.append({PRED: fc.summary(fmt), LENS: fc.lens_text(fmt), **{c: yes(v) for c, v in valid.items()},
+                     GRADE: grade, "Valoración": "Alta" if grade >= 0.7 else "Media" if grade >= 0.4 else "Baja"})
+    extra = pd.DataFrame(rows, index=sem.index)
     pos = list(sem.columns).index("Tipo de vela semanal") + 1
-    sem.insert(pos, PRED, preds)
-    for j, name in enumerate(("¿Acertó la relación CRT?", "¿Máximo en su zona?", "¿Mínimo en su zona?", "¿Día del máximo?",
-                              "¿Día del mínimo?"), 1):
-        sem.insert(pos + j, name, [c[j - 1] for c in checks])
+    for j, name in enumerate([PRED, LENS, GRADE, "Valoración", *WEIGHTS]):
+        sem.insert(pos + j, name, extra[name] if name in extra else "")
     nxt = trading_monday(pd.Timestamp.now(tz="America/New_York").tz_localize(None).to_pydatetime())
     prev = w[w["week"] < pd.Timestamp(nxt)]
     fc = predict(prev["open"], prev["high"], prev["low"], prev["close"], nxt)

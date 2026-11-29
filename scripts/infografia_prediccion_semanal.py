@@ -31,7 +31,7 @@ steps=[
  ("2","Relación CRT más probable","Para su perfil, qué hicieron las semanas históricas: interior, barre PWH/PWL y vuelve, rompe PWH/PWL o barre ambos. Da también la probabilidad de tomar cada lado."),
  ("3","Zonas desde la apertura del domingo","Máximo y mínimo = apertura ± los cuartiles 25–75 % de la excursión semanal. Cada zona contiene el extremo <b>la mitad</b> de las semanas."),
  ("4","Niveles dentro de la zona","Máximos y mínimos de las <b>4 semanas anteriores</b> y <b>NWOG</b> (techo, suelo y CE) de esta y de las 4 anteriores: el extremo se gira en ellos más que en niveles al azar."),
- ("5","Día del máximo y del mínimo","Según el lado que toma la semana. Si toma el PWH: mínimo el lunes (44 %) y máximo el viernes (44 %); si toma el PWL, al revés (41 % / 39 %)."),
+ ("5","Días y lente de Romeo (ep. 2)","Lunes-miércoles: manipulación (turtle soup de la consolidación) hacia un nivel clave emparejado con un viejo mínimo o máximo. Miércoles-viernes: la explosión, el <b>market maker model</b> del TF inferior (nivel semanal → D1, diario → H4). Si toma el PWH: mínimo el lunes (44 %) y máximo el viernes (44 %). Ojo: ese reparto de días también sale en un paseo aleatorio (87 % real, 90 % azar); la ventaja está en el nivel."),
  ("6","Contexto: vela -1 frente a vela -2","Criterio de las reglas de sesgo: ¿la vela -1 barrió el máximo o el mínimo de la -2 y cerró dentro, o cerró con cuerpo fuera? Se muestra con lo que hizo la semana siguiente, pero <b>no cambia la predicción</b>: en la validación la empeoró, porque ya lo recoge dónde cerró la vela -1."),
  ("7","Vela esquemática (OHLC)","Escenario más probable + extremos en la mediana de su zona, ajustados al nivel de referencia más cercano que respete el escenario + días → apertura, máximo, mínimo y cierre."),
 ]
@@ -62,9 +62,9 @@ h3{{margin:2px 0 4px;font-size:16px}}p{{margin:0;color:{MUT};font-size:13.5px;li
 <div class="no"><b>Lo que no se puede predecir</b> con las velas anteriores: la dirección (el 55 % de las semanas son alcistas; ningún modelo lo mejora y la regla de sesgo vela -1/-2 aplicada a semanas acierta solo el 51 %), el tipo de vela y qué extremo se forma primero. La vela es un <b>escenario</b>, no una señal de entrada.</div>
 </div></div>
 <div class="foot">
-<div class="kpi"><span>Semanas analizadas</span><b>9.063</b></div>
+<div class="kpi"><span>Grado de acierto 2024-2026</span><b>45 %</b> <span>frente a 41 % de una predicción ingenua</span></div>
 <div class="kpi"><span>Extremo girado en NWOG</span><b>55-60 %</b> <span>frente a 44 % al azar</span></div>
 <div class="kpi"><span>Extremo girado en máx./mín. de 4 semanas</span><b>50-52 %</b> <span>frente a 44-46 % al azar</span></div>
 <div class="kpi"><span>Comprobación 2024-2026 (velas 1 h)</span><b>CRT 35 % · zonas 48-50 %</b></div>
 </div></div></body></html>'''
-open("/home/claude/tradingbot/docs/infografia_prediccion_semanal.html","w").write(page)
+open("docs/infografia_prediccion_semanal.html","w").write(page)

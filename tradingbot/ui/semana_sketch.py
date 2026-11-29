@@ -118,9 +118,9 @@ class WeekSketch(QWidget):
         first = "mín" if k.low_day < k.high_day or (k.low_day == k.high_day and up) else "máx"
         p.setPen(muted)
         p.drawText(QPointF(left, H - 10),
-                   f"Orden esperado: {'mínimo → máximo' if first == 'mín' else 'máximo → mínimo'}  ·  "
-                   f"mín. el {DAY_SHORT[k.low_day]}, máx. el {DAY_SHORT[k.high_day]}  ·  "
-                   f"la dirección por sí sola no tiene ventaja estadística")
+                   f"Lente: manipulación lun-mié ({'mínimo' if first == 'mín' else 'máximo'} el {DAY_SHORT[k.low_day if first == 'mín' else k.high_day]}) "
+                   f"→ explosión / MMM {'alcista' if up else 'bajista'} en D1-H4 mié-vie ({'máximo' if first == 'mín' else 'mínimo'} el "
+                   f"{DAY_SHORT[k.high_day if first == 'mín' else k.low_day]}) · la dirección no tiene ventaja estadística")
         p.end()
 
     @staticmethod
