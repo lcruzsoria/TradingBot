@@ -10,6 +10,8 @@ from ..levels.daylevels import DEFAULT_US_INDICES, is_us_index
 from . import cuartos
 
 STRATEGY = "enigma369"
+STRATEGIES = (STRATEGY, "crt_c3")      # perfiles con las franjas de cuartos bajo el gráfico
+ALL_MARKETS = ("crt_c3",)             # perfiles donde los cuartos se leen en cualquier mercado (no solo índices USA)
 MAX_TF_MINUTES = 360
 HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
@@ -29,7 +31,8 @@ class Enigma369Skill(Skill):
         self.offset: int | None = None
         self._last: dict | None = None
         app = (self.services.app_cfg or {}).get("app", {})
-        self.active = str(app.get("strategy") or "") == STRATEGY
+        self.strategy = str(app.get("strategy") or "")
+        self.active = self.strategy in STRATEGIES
         try:
             self._load_settings()
         except ValueError as exc:
@@ -83,7 +86,7 @@ class Enigma369Skill(Skill):
     def update(self, p: dict) -> None:
         symbol, tf = p["symbol"], p["timeframe"]
         base = {"symbol": symbol, "timeframe": tf, "mode": self.mode, "anchor": self.anchor, "stripe_opacity": self.stripe_opacity, "wanted_tf": cuartos.MODE_TIMEFRAMES[self.mode]}
-        if not is_us_index(symbol, self.symbols or self.indices):
+        if self.strategy not in ALL_MARKETS and not is_us_index(symbol, self.symbols or self.indices):
             self.set_caption(f"{symbol}: solo índices USA")
             self.publish("enigma369.updated", {**base, "available": False, "reason": "Enigma369 solo funciona con índices USA"})
             return

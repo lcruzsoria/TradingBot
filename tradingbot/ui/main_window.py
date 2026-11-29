@@ -51,6 +51,7 @@ BE_GREY = "#9E9E9E"                  # punto de las operaciones en breakeven (G 
 
 
 # Lo que el barrido de la watchlist publica en segundo plano y no se pinta (sí se anotan patrones, GO / NO GO y operaciones)
+QUARTER_PROFILES = ("enigma369", "crt_c3")   # perfiles con el modo gráfico de Enigma369: franjas de cuartos bajo el gráfico y sin Registro
 CHART_TOPICS = frozenset({"candles.loaded", "tbr.updated", "enigma369.updated", "levels.updated", "bias.updated", "bias.history",
                           "pattern.updated", "pattern.session", "feed.failed"})
 
@@ -449,6 +450,7 @@ class MainWindow(QMainWindow):
                                  self.level_btns["pdhl"], self.tbr_btn)):
             grid.addWidget(btn, i // 2, i % 2 + 1)
         grid.addWidget(self.hist_btn, 1, 0)                  # bajo SMA
+        self.hist_btn.setVisible(self.strategy != "crt_c3")  # CRT_C3: las franjas de cuartos sustituyen al histograma del sesgo
         grid.addWidget(self.fibo_btn, 0, 3)
         grid.addWidget(self.pos_btn, 0 if self.gaps_profile else 1, 3)     # sin Fibo, Entradas sube a su sitio
         sma_cell = QWidget()
@@ -518,7 +520,7 @@ class MainWindow(QMainWindow):
         # Enigma369 (perfil Enigma369): selector de ciclos y franjas de cuartos, bajo el gráfico
         self.enigma = EnigmaStripes()
         self.enigma.link_to(self.chart)
-        self.enigma.setVisible(self.strategy == "enigma369")
+        self.enigma.setVisible(self.strategy in QUARTER_PROFILES)
         self.enigma.mode_selected.connect(self._select_enigma_mode)
         enigma_skill = self.manager.skills.get("enigma369")
         self.enigma.set_mode((enigma_skill.settings.get("MODE", "semana") if enigma_skill is not None else "semana").lower())
@@ -534,7 +536,7 @@ class MainWindow(QMainWindow):
         self.log_view.setFixedHeight(110)
         self._logged: dict[str, object] = {}       # última traza de cada tipo: no se repite si no cambia
         log.body.addWidget(self.log_view)
-        log.setVisible(self.strategy != "enigma369")     # en Enigma369 el gráfico ocupa también esa zona
+        log.setVisible(self.strategy not in QUARTER_PROFILES)     # en Enigma369 (y CRT_C3) el gráfico ocupa también esa zona
         left.addWidget(log)
         return left
 

@@ -1002,7 +1002,7 @@ def test_perfil_crt_c3_vela_semanal():
     from tradingbot.config import STRATEGY_TIMEFRAMES, load_app_config, strategy_skills
     cfg = load_app_config()
     types = {s["type"] for s in strategy_skills(cfg["skills"], "crt_c3")}
-    assert {"bias", "levels", "feed"} <= types
+    assert {"bias", "levels", "feed", "enigma369"} <= types          # franjas de cuartos de Enigma369 bajo el gráfico
     assert not types & {"pattern", "tbr", "calendario", "crt"}
     assert STRATEGY_TIMEFRAMES["crt_c3"] == "4h"
     from tradingbot import envconfig

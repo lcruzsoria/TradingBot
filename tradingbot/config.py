@@ -90,7 +90,8 @@ STRATEGY_SKILLS_OFF = {"calendario": ("pattern", "tbr"), "tbrvwap": ("calendario
 STRATEGY_SKILLS_ON = {"crt": ({"type": "crt", "slot": "aux2"},),
                       "barrido_nyam": ({"type": "barrido", "slot": 4}, {"type": "smt", "slot": "aux2"}),
                       "ventana9_55": ({"type": "barrido", "slot": 4},),   # en el hexágono grande que ocupa Pattern en los demás perfiles
-                      "enigma369": ({"type": "enigma369", "slot": 2},)}   # skills que solo existen en ese perfil de estrategia
+                      "enigma369": ({"type": "enigma369", "slot": 2},),
+                      "crt_c3": ({"type": "enigma369", "slot": 2},)}      # CRT_C3 usa el modo gráfico de Enigma369 (franjas de cuartos)   # skills que solo existen en ese perfil de estrategia
 
 STRATEGY_TIMEFRAMES = {"crt": "5m", "barrido_nyam": "5m", "enigma369": "5m", "ventana9_55": "5m",
                        "crt_c3": "4h"}   # CRT_C3 (CRTology): predicción de la vela semanal; la explosión se busca en D1 / H4   # timeframe de arranque de un perfil de estrategia (CRT busca el iFVG en M1, M3 o M5)
