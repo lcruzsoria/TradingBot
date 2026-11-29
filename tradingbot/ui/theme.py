@@ -347,6 +347,8 @@ QFrame#BiasCard QLabel#CardTitle {{ background: transparent; }}
 QLabel#BiasValue {{ font-size: 20px; font-weight: 800; background: transparent; color: {NEUTRAL}; }}
 QFrame#BiasCard[state="bull"] QLabel#BiasValue {{ color: {BULL}; }}
 QFrame#BiasCard[state="bear"] QLabel#BiasValue {{ color: {BEAR}; }}
+QLabel#WeekValue {{ font-size: 14px; font-weight: 700; background: transparent; color: {TEXT}; }}
+QWidget#WeekBox {{ background: transparent; border-left: 1px solid {BORDER}; }}
 QLabel#BiasDetail {{ color: {MUTED}; font-size: 10px; background: transparent; }}
 
 QLabel#Chip {{ border-radius: 4px; padding: 2px 8px; font-size: 11px; font-weight: 600; background: {mix(PANEL, TEXT, 0.06)}; color: {MUTED}; }}

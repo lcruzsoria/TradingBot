@@ -162,7 +162,7 @@ class MainWindow(QMainWindow):
             "stats.session": self._on_stats_session, "stats.backtest": self._on_stats_backtest, "pattern.updated": self._on_pattern_updated,
             "pattern.detected": self._on_pattern_detected, "pattern.discarded": self._on_pattern_discarded,
             "pattern.session": self._on_pattern_session,
-            "bias.schedule": self._on_bias_schedule, "bias.history": self._on_bias_history,
+            "bias.schedule": self._on_bias_schedule, "bias.history": self._on_bias_history, "bias.weekly": self._on_bias_weekly,
             "feed.refresh": self._on_refresh_request, "clock.offset": self._on_clock_offset,
             "telegram.capture.request": self._on_capture_request, "trade.verdict": self._on_verdict, "skill.state": self._on_skill_state,
             "skill.error": self._on_skill_error,
@@ -1428,6 +1428,14 @@ class MainWindow(QMainWindow):
         else:
             self.rules_when.setText("  ·  Último setup CRT" if self.strategy == "crt" else f"  ·  {tf}  ·  Vela actual")
             self.rules_list.set_result(self._live_result)
+
+    def _on_bias_weekly(self, p: dict) -> None:
+        fc = p.get("forecast")
+        self.bias_card.set_weekly(p["symbol"], fc, p.get("error"))
+        if fc is None:
+            self.log(f"bias: sin predicción semanal de {p['symbol']} - {p.get('error')}", tone="warn")
+        else:
+            self.log(f"bias: semana del {fc.week:%d/%m} en {p['symbol']} - {fc.headline} ({fc.sides}). {fc.reason}", tone="info")
 
     def _on_bias_history(self, p: dict) -> None:
         if p["symbol"] != self.charted_symbol or p["timeframe"] != self.current_tf():

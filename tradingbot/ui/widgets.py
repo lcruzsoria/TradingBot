@@ -288,6 +288,25 @@ class BiasCard(QFrame):
         text.addWidget(self.detail)
         text.addStretch(1)
         lay.addLayout(text, 1)
+
+        # Predicción de la vela de la semana (relación CRT con la anterior): fija toda la semana de trading
+        week = QVBoxLayout()
+        week.setSpacing(0)
+        self.week_caption = QLabel("Semana")
+        self.week_caption.setObjectName("CardTitle")
+        self.week_value = QLabel("Sin predicción")
+        self.week_value.setObjectName("WeekValue")
+        self.week_detail = QLabel("Carga velas para predecirla")
+        self.week_detail.setObjectName("BiasDetail")
+        for w in (self.week_caption, self.week_value, self.week_detail):
+            week.addWidget(w)
+        week.addStretch(1)
+        self.week_box = QWidget()
+        self.week_box.setObjectName("WeekBox")
+        self.week_box.setLayout(week)
+        week.setContentsMargins(10, 0, 0, 0)
+        self.week_box.setToolTip("Predicción de la vela semanal: se calcula al abrir el mercado el domingo y vale toda la semana")
+        lay.addWidget(self.week_box)
         lay.addLayout(chips)
 
     def set_loading(self) -> None:
@@ -316,6 +335,21 @@ class BiasCard(QFrame):
                 repolish(chip)
         repolish(self)
         repolish(self.value)
+
+
+    def set_weekly(self, symbol: str, fc, error: str | None = None) -> None:
+        """Predicción de la semana (`skills.bias.semanal.WeeklyForecast`) o el motivo por el que no la hay."""
+        if fc is None:
+            self.week_caption.setText(f"Semana · {symbol}" if symbol else "Semana")
+            self.week_value.setText("Sin predicción")
+            self.week_detail.setText(error or "")
+            self.week_box.setToolTip(error or "")
+            return
+        self.week_caption.setText(f"Semana {fc.week:%d/%m} · {symbol}")
+        self.week_value.setText(fc.headline)
+        self.week_detail.setText(fc.sides)
+        others = "<br>".join(f"{name}: {p:.0%}" for name, p in fc.ranked)
+        self.week_box.setToolTip(f"<p style='max-width:420px'>{fc.reason}</p><p>{others}</p>")
 
 
 class RulesList(QWidget):

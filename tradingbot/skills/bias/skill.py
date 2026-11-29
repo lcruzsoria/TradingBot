@@ -13,6 +13,7 @@ from ..levels.daylevels import (DEFAULT_DAY_START, DEFAULT_INDEX_DAY_START, DEFA
 from .htf import DEFAULT_HOURS as DEFAULT_SWEEP_HOURS, DEFAULT_INDEX_HOURS as DEFAULT_SWEEP_INDEX_HOURS, htf_break, htf_sweep
 from ..levels.daylevels import DEFAULT_SMA_PERIOD
 from .history import block_ids, frozen_votes, lateral_flags
+from .semanal import forecast as weekly_forecast, trading_monday
 from .schedule import CHECK_SECONDS, DEFAULT_HOURS, DEFAULT_INDEX_HOURS, next_recalc
 
 
@@ -23,7 +24,7 @@ class BiasSkill(Skill):
                    "3 h en los índices americanos y cada 4 h en el resto. La skill Setup lo usa para validar (GO / NO GO) "
                    "los patrones de entrada.")
     subscribes = ("candles.loaded", "bias.recalc", "levels.updated", "clock.offset")
-    publishes = ("bias.updated", "bias.schedule", "bias.history", "feed.refresh")
+    publishes = ("bias.updated", "bias.schedule", "bias.history", "bias.weekly", "feed.refresh")
     slot = 1
     interval = CHECK_SECONDS
 
@@ -38,6 +39,7 @@ class BiasSkill(Skill):
         self._offset: int | None = None          # desfase del servidor (clock.offset), para formar las velas H3 / H4
         self._reason = "carga de velas"
         self._sma_period: int | None = None      # periodos de la SMA con los que se calculó el sesgo vigente
+        self._week_key: tuple | None = None      # (símbolo, lunes) de la predicción semanal vigente: una por semana
         # tradingbot.env, bloque BIAS
         self.index_hours = self.settings.get_float("RECALC_INDEX_HOURS", DEFAULT_INDEX_HOURS)
         self.hours = self.settings.get_float("RECALC_HOURS", DEFAULT_HOURS)
@@ -83,6 +85,7 @@ class BiasSkill(Skill):
                 return
             self._reason = "desfase del servidor"                # las velas H3 / H4 dependen de la hora de NY
         if topic == "candles.loaded":
+            self._weekly(p["symbol"])
             if minutes(p["timeframe"]) > 1440:
                 # Con velas semanales "el día" no existe: se conserva el último sesgo calculado.
                 self.set_caption("sin velas semanales")
@@ -110,6 +113,26 @@ class BiasSkill(Skill):
         self.publish("bias.updated", {"result": self.result, "symbol": self._last["symbol"],
                                       "timeframe": self._last["timeframe"], "reason": self._reason})
         self._reason = "carga de velas"
+
+    def _weekly(self, symbol: str) -> None:
+        """Predicción de la vela de la semana (relación CRT con la anterior): se calcula al empezar cada semana de trading
+        (domingo 17:00 NY), o al cambiar de activo, y no cambia en toda la semana."""
+        now = datetime.now(NY).replace(tzinfo=None) if NY is not None else datetime.utcnow()
+        key = (symbol, trading_monday(now))
+        source = self.services.source
+        if key == self._week_key or source is None:
+            return
+        self._week_key = key
+        try:
+            recent = getattr(source, "load_recent", None)
+            df = recent(symbol, "1w", 40) if recent else source.load_candles(symbol, "1w")
+            ahead, _ = server_minus_ny(self._offset)
+            result = weekly_forecast(df["ts"], df["open"], df["high"], df["low"], df["close"], ahead, now)
+        except Exception as exc:  # noqa: BLE001 - sin velas semanales: la tarjeta lo dice y el sesgo sigue
+            self.publish("bias.weekly", {"symbol": symbol, "forecast": None, "error": f"{type(exc).__name__}: {exc}"})
+            return
+        self.publish("bias.weekly", {"symbol": symbol, "forecast": result,
+                                     "error": None if result else "faltan semanas cerradas (hacen falta 12)"})
 
     def _history(self, c: dict | None = None, index: bool | None = None, start: int | None = None) -> None:
         """Puntuación que habría tenido el sesgo en cada vela del gráfico (histograma bajo el precio). Cortex la usa para

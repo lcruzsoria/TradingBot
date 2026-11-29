@@ -209,6 +209,25 @@ def main() -> None:
     print(latest.to_string())
     format_excel(out)
     print(out)
+    print(tabla_bot(data))
+
+
+def tabla_bot(data: pd.DataFrame) -> str:
+    """Tabla que usa el bot (tradingbot/skills/bias/semanal.py): relación CRT según el rango y el cierre de la semana anterior."""
+    d = data.dropna(subset=["rango_rel", "cierre_en_rango", "crt"])
+    cuts = tuple(round(float(x), 2) for x in d["rango_rel"].quantile([1 / 3, 2 / 3]))
+    r = np.digitize(d["rango_rel"], cuts)
+    c = np.digitize(d["cierre_en_rango"], (1 / 3, 2 / 3))
+    lines = [f"RANGE_CUTS = {cuts}", f"WEEKS = {len(d)}", f"YEARS = ({d['week'].min().year}, {d['week'].max().year})", "TABLE = {"]
+    for i in range(3):
+        for j in range(3):
+            g = d[(r == i) & (c == j)]
+            probs = ", ".join(f"{(g['crt'] == k).mean():.3f}" for k in CRT)
+            lines.append(f"    ({i}, {j}): ({len(g)}, ({probs})),")
+    lines.append("}")
+    up = (d["direccion"] == "Alcista").mean()
+    lines.append(f"BULL_RATE = {up:.3f}")
+    return "\n".join(lines)
 
 
 def format_excel(path: Path) -> None:
