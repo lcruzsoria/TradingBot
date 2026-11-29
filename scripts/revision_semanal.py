@@ -243,7 +243,7 @@ def write_table(ws, df: pd.DataFrame, formats: dict[str, str], widths: dict[str,
 
 
 def build_excel(sem: pd.DataFrame, dias: pd.DataFrame, path: Path, symbol: str, source: str, pip: float,
-                unit: str = "pips", decimals: int = 5) -> None:
+                unit: str = "pips", decimals: int = 5, next_week: str | None = None) -> None:
     sem = sem.rename(columns=lambda c: c.replace("(pips)", f"({unit})"))
     dias = dias.rename(columns=lambda c: c.replace("(pips)", f"({unit})"))
     wb = Workbook()
@@ -254,7 +254,8 @@ def build_excel(sem: pd.DataFrame, dias: pd.DataFrame, path: Path, symbol: str, 
     fmt |= {"Semana (lunes)": "dd/mm/yyyy", "Fecha y hora del máximo (NY)": "ddd dd/mm/yyyy hh:mm",
             "Fecha y hora del mínimo (NY)": "ddd dd/mm/yyyy hh:mm", "Mecha superior %": "0%", "Cuerpo %": "0%",
             "Mecha inferior %": "0%", f"Rango ({unit})": "0.0", f"Cuerpo ({unit})": "0.0;-0.0", f"Distancia al nivel ({unit})": "0.0"}
-    widths = {"Fecha y hora del máximo (NY)": 22, "Fecha y hora del mínimo (NY)": 22, "Tipo de vela semanal": 24,
+    widths = {PRED: 70, "¿Acertó la relación CRT?": 12, "¿Máximo en su zona?": 11, "¿Mínimo en su zona?": 11,
+              "¿Día del máximo?": 10, "¿Día del mínimo?": 10, "Fecha y hora del máximo (NY)": 22, "Fecha y hora del mínimo (NY)": 22, "Tipo de vela semanal": 24,
               "Tipo de vela sem. anterior": 24, "Relación con sem. anterior (CRT)": 26, "Nivel clave de la reversión": 28,
               "Nivel en el otro extremo": 28, "Interacción otro extremo": 26, "Errores de ejecución": 34, "Notas": 40,
               "Extremo de reversión": 20, "Sesión del máximo": 15, "Sesión del mínimo": 15, "Secuencia": 15}
@@ -283,13 +284,16 @@ def build_excel(sem: pd.DataFrame, dias: pd.DataFrame, path: Path, symbol: str, 
     rs["A2"] = (f"{len(sem)} semanas, del {sem['Semana (lunes)'].min():%d/%m/%Y} al {sem['Semana (lunes)'].max():%d/%m/%Y} · "
                 f"velas de 1 h de {source} · horas de Nueva York")
     rs["A2"].font = Font(name=FONT, italic=True, size=10, color="555555")
+    if next_week:
+        rs["A3"] = next_week
+        rs["A3"].font = Font(name=FONT, bold=True, size=10, color="1F2A44")
     n = len(sem) + 1
     cols = {c: get_column_letter(i + 1) for i, c in enumerate(sem.columns)}
 
     def rng(col: str) -> str:
         return f"Semanas!${cols[col]}$2:${cols[col]}${n}"
 
-    row = 4
+    row = 5
 
     def block(title: str, header: list[str], items: list[str], formulas) -> int:
         nonlocal row
@@ -337,6 +341,11 @@ def build_excel(sem: pd.DataFrame, dias: pd.DataFrame, path: Path, symbol: str, 
     block("Relación con la semana anterior (CRT)", ["Relación", "Semanas", "%"], CRT,
           lambda r: [(f'=COUNTIF({rng("Relación con sem. anterior (CRT)")},$A{r})', "0"),
                      (f"=B{r}/COUNTA({rng('Relación con sem. anterior (CRT)')})", "0%")])
+    if PRED in cols:
+        block("Predicción del domingo: aciertos (la tabla se ajustó con todo el histórico)", ["Comprobación", "Sí", "%"],
+              ["¿Acertó la relación CRT?", "¿Máximo en su zona?", "¿Mínimo en su zona?", "¿Día del máximo?", "¿Día del mínimo?"],
+              lambda r: [(f'=COUNTIF(INDIRECT("Semanas!"&ADDRESS(2,MATCH($A{r},Semanas!$1:$1,0))&":"&ADDRESS({n},MATCH($A{r},Semanas!$1:$1,0))),"Sí")', "0"),
+                         (f'=B{r}/COUNTIF(INDIRECT("Semanas!"&ADDRESS(2,MATCH($A{r},Semanas!$1:$1,0))&":"&ADDRESS({n},MATCH($A{r},Semanas!$1:$1,0))),"?*")', "0%")])
     names = sem["Nivel clave de la reversión"].dropna().value_counts().index.tolist()
     block("Nivel clave que lanzó la reversión (extremo que se hizo primero)", ["Nivel", "Semanas", "%", "Barrido", "Toque"], names,
           lambda r: [(f'=COUNTIF({rng("Nivel clave de la reversión")},$A{r})', "0"),
@@ -411,6 +420,51 @@ def build_excel(sem: pd.DataFrame, dias: pd.DataFrame, path: Path, symbol: str, 
     wb.save(path)
 
 
+PRED = "Predicción del domingo (Claude)"
+DIA_IDX = {"Domingo": 0, "Lunes": 0, "Martes": 1, "Miércoles": 2, "Jueves": 3, "Viernes": 4}
+
+
+def add_predictions(sem: pd.DataFrame, symbol: str, decimals: int) -> str | None:
+    """Añade a `sem` la predicción que el bot habría mostrado el domingo de cada semana (relación CRT, zonas con sus
+    niveles de 4 semanas y NWOG, días y vela esquemática) y si acertó. Devuelve la de la semana que empieza."""
+    d1 = VELAS / symbol / "d1_yahoo.csv"
+    if not d1.exists():
+        return None
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from prediccion_vela_semanal import weekly
+    from tradingbot.skills.bias.semanal import CRT_NAMES, predict, trading_monday
+
+    w = weekly(symbol)
+    fmt = (lambda x: f"{x:.{decimals}f}")
+    preds, checks = [], []
+    yes = lambda b: "Sí" if b else "No"                              # noqa: E731
+    for _, r in sem.iterrows():
+        monday = pd.Timestamp(r["Semana (lunes)"])
+        prev = w[w["week"] < monday]
+        fc = predict(prev["open"], prev["high"], prev["low"], prev["close"], monday.date(), r["Apertura"])
+        if fc is None:
+            preds.append("")
+            checks.append(("",) * 5)
+            continue
+        preds.append(fc.summary(fmt))
+        hz, lz = sorted((fc.high_zone[0], fc.high_zone[2])), sorted((fc.low_zone[0], fc.low_zone[2]))
+        k = fc.sketch()
+        real = r.get("Relación con sem. anterior (CRT)")
+        checks.append((yes(real == CRT_NAMES[fc.top]) if isinstance(real, str) else "",
+                       yes(hz[0] <= r["Máximo"] <= hz[1]), yes(lz[0] <= r["Mínimo"] <= lz[1]),
+                       yes(DIA_IDX[r["Día del máximo"]] == k.high_day), yes(DIA_IDX[r["Día del mínimo"]] == k.low_day)))
+    pos = list(sem.columns).index("Tipo de vela semanal") + 1
+    sem.insert(pos, PRED, preds)
+    for j, name in enumerate(("¿Acertó la relación CRT?", "¿Máximo en su zona?", "¿Mínimo en su zona?", "¿Día del máximo?",
+                              "¿Día del mínimo?"), 1):
+        sem.insert(pos + j, name, [c[j - 1] for c in checks])
+    nxt = trading_monday(pd.Timestamp.now(tz="America/New_York").tz_localize(None).to_pydatetime())
+    prev = w[w["week"] < pd.Timestamp(nxt)]
+    fc = predict(prev["open"], prev["high"], prev["low"], prev["close"], nxt)
+    return f"Predicción semana del {nxt:%d/%m/%Y} (desde el cierre del viernes): {fc.summary(fmt)}" if fc else None
+
+
 def run(symbol: str, parquet: str | None = None, csv: str | None = None, source: str | None = None,
         out: str | None = None) -> Path:
     ticker, pip, unit, decimals = ASSETS.get(symbol, ("", 0.0001, "pips", 5))
@@ -418,9 +472,10 @@ def run(symbol: str, parquet: str | None = None, csv: str | None = None, source:
         csv = str(VELAS / symbol / "h1_yahoo.csv")
         source = source or f"Yahoo Finance ({ticker})"
     sem, dias = analyse(load(parquet, csv), pip)
+    nxt = add_predictions(sem, symbol, decimals)
     path = Path(out) if out else VELAS / symbol / f"revision_semanal_{symbol}.xlsx"
     path.parent.mkdir(parents=True, exist_ok=True)
-    build_excel(sem, dias, path, symbol, source or "PU Prime (MT5)", pip, unit, decimals)
+    build_excel(sem, dias, path, symbol, source or "PU Prime (MT5)", pip, unit, decimals, nxt)
     print(f"{path}: {len(sem)} semanas")
     return path
 

@@ -106,3 +106,55 @@ def test_la_tarjeta_muestra_la_prediccion(qapp):
     assert "tercio alto" in card.week_box.toolTip()
     card.set_weekly("EURUSD", None, "faltan semanas cerradas")
     assert card.week_value.text() == "Sin predicción"
+
+
+def test_niveles_de_referencia_4_semanas_y_nwog():
+    from tradingbot.skills.bias.semanal import reference_levels
+    o = [1.00, 1.02, 1.04, 1.06, 1.08]
+    h = [1.03, 1.05, 1.07, 1.09, 1.11]
+    l = [0.985, 1.005, 1.025, 1.045, 1.065]
+    c = [1.01, 1.03, 1.05, 1.07, 1.10]
+    names = {lv.name: lv.price for lv in reference_levels(o, h, l, c, week_open=1.13)}
+    assert names["PWH"] == 1.11 and names["PWL"] == 1.065 and names["Máx. sem. -4"] == 1.05
+    assert "Máx. sem. -5" not in names
+    assert names["NWOG techo"] == 1.13 and names["NWOG suelo"] == 1.10 and names["NWOG CE"] == pytest.approx(1.115)
+    assert names["NWOG -1 techo"] == 1.08 and names["NWOG -1 CE"] == pytest.approx(1.075)   # suelo 1.07 = Máx. sem. -3: sin repetir
+    assert "NWOG -4 techo" in names
+
+
+@pytest.mark.parametrize("last", [(1.12, 1.00, 1.115), (1.12, 1.00, 1.005), (1.06, 1.00, 1.03), (1.03, 1.00, 1.015)])
+def test_la_vela_esquematica_respeta_el_escenario(last):
+    from tradingbot.skills.bias.semanal import SIDE_OF
+    df = weeks(14, date(2026, 8, 24), last=last)
+    fc = forecast(df["ts"], df["open"], df["high"], df["low"], df["close"], AHEAD, datetime(2026, 12, 1, 9, 0))
+    k = fc.sketch()
+    side = SIDE_OF[fc.top]
+    assert k.low < k.open < k.high and k.low <= k.close <= k.high
+    assert (k.high > fc.pwh) == (side in ("pwh", "ambos"))
+    assert (k.low < fc.pwl) == (side in ("pwl", "ambos"))
+    assert 0 <= k.high_day <= 4 and 0 <= k.low_day <= 4
+    assert "Vela esquemática" in fc.summary()
+
+
+def test_antes_de_abrir_las_zonas_parten_del_cierre_del_viernes():
+    df = weeks(14, date(2026, 8, 24))
+    fc = forecast(df["ts"], df["open"], df["high"], df["low"], df["close"], AHEAD, datetime(2026, 12, 5, 12, 0))  # sábado
+    assert fc.week == date(2026, 12, 7) and fc.week_open is None and fc.anchor == fc.prev_close
+    assert "cierre del viernes" in fc.reason
+
+
+def test_el_dialogo_dibuja_la_vela(qapp):
+    from tradingbot.ui.semana_sketch import WeekSketchDialog
+    df = weeks(14, date(2026, 8, 24), last=(1.12, 1.00, 1.115))
+    fc = forecast(df["ts"], df["open"], df["high"], df["low"], df["close"], AHEAD, datetime(2026, 12, 1, 9, 0))
+    dlg = WeekSketchDialog(fc, "EURUSD")
+    assert not dlg.sketch.grab().isNull()
+
+
+def test_vela_menos_1_frente_a_menos_2_como_contexto():
+    from tradingbot.skills.bias.semanal import TABLE
+    df = weeks(14, date(2026, 8, 24), last=(1.12, 1.00, 1.115))     # la -1 rompe y cierra por encima de la -2 (1.05)
+    fc = forecast(df["ts"], df["open"], df["high"], df["low"], df["close"], AHEAD, datetime(2026, 12, 1, 9, 0))
+    assert fc.prev_relation == "Exterior (barre ambos)" or fc.prev_relation == "Rompe y cierra arriba"
+    assert fc.probs == TABLE[fc.cell][1]                              # no cambia la predicción
+    assert "Vela -1 frente a -2" in fc.prev_text and fc.prev_text in fc.summary() and "contexto" in fc.reason

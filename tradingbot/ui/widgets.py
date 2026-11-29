@@ -249,6 +249,7 @@ class BiasCard(QFrame):
     """
 
     probe = Signal(object)   # Direction
+    sketch = Signal()        # enlace «Ver vela»: dibujo de la vela semanal propuesta
 
     def __init__(self) -> None:
         super().__init__()
@@ -298,7 +299,15 @@ class BiasCard(QFrame):
         self.week_value.setObjectName("WeekValue")
         self.week_detail = QLabel("Carga velas para predecirla")
         self.week_detail.setObjectName("BiasDetail")
-        for w in (self.week_caption, self.week_value, self.week_detail):
+        self.week_days = QLabel("")
+        self.week_days.setObjectName("BiasDetail")
+        self.week_link = ClickableLabel("Ver vela ▸")
+        self.week_link.setObjectName("WeekLink")
+        self.week_link.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.week_link.setToolTip("Dibujo esquemático de la vela semanal propuesta y el motivo")
+        self.week_link.clicked.connect(self.sketch.emit)
+        self.week_link.hide()
+        for w in (self.week_caption, self.week_value, self.week_detail, self.week_days, self.week_link):
             week.addWidget(w)
         week.addStretch(1)
         self.week_box = QWidget()
@@ -343,13 +352,20 @@ class BiasCard(QFrame):
             self.week_caption.setText(f"Semana · {symbol}" if symbol else "Semana")
             self.week_value.setText("Sin predicción")
             self.week_detail.setText(error or "")
+            self.week_days.setText("")
+            self.week_link.hide()
             self.week_box.setToolTip(error or "")
             return
         self.week_caption.setText(f"Semana {fc.week:%d/%m} · {symbol}")
         self.week_value.setText(fc.headline)
         self.week_detail.setText(fc.sides)
+        self.week_days.setText(fc.days)
+        self.week_link.show()
         others = "<br>".join(f"{name}: {p:.0%}" for name, p in fc.ranked)
         self.week_box.setToolTip(f"<p style='max-width:420px'>{fc.reason}</p><p>{others}</p>")
+        if fc.prev_relation:
+            from ..skills.bias.semanal import PREV_RULE
+            self.week_days.setText(f"{fc.days} · -1: {PREV_RULE[fc.prev_relation][0].split(' (')[0]}")
 
 
 class RulesList(QWidget):

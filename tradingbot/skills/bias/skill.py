@@ -13,7 +13,7 @@ from ..levels.daylevels import (DEFAULT_DAY_START, DEFAULT_INDEX_DAY_START, DEFA
 from .htf import DEFAULT_HOURS as DEFAULT_SWEEP_HOURS, DEFAULT_INDEX_HOURS as DEFAULT_SWEEP_INDEX_HOURS, htf_break, htf_sweep
 from ..levels.daylevels import DEFAULT_SMA_PERIOD
 from .history import block_ids, frozen_votes, lateral_flags
-from .semanal import forecast as weekly_forecast, trading_monday
+from .semanal import forecast as weekly_forecast, market_open, trading_monday
 from .schedule import CHECK_SECONDS, DEFAULT_HOURS, DEFAULT_INDEX_HOURS, next_recalc
 
 
@@ -118,19 +118,21 @@ class BiasSkill(Skill):
         """Predicción de la vela de la semana (relación CRT con la anterior): se calcula al empezar cada semana de trading
         (domingo 17:00 NY), o al cambiar de activo, y no cambia en toda la semana."""
         now = datetime.now(NY).replace(tzinfo=None) if NY is not None else datetime.utcnow()
-        key = (symbol, trading_monday(now))
+        key = (symbol, trading_monday(now), market_open(now))      # el domingo al abrir se rehace con la apertura real
         source = self.services.source
         if key == self._week_key or source is None:
             return
         self._week_key = key
         try:
             recent = getattr(source, "load_recent", None)
-            df = recent(symbol, "1w", 40) if recent else source.load_candles(symbol, "1w")
+            df = recent(symbol, "1w", 30) if recent else source.load_candles(symbol, "1w")
             ahead, _ = server_minus_ny(self._offset)
             result = weekly_forecast(df["ts"], df["open"], df["high"], df["low"], df["close"], ahead, now)
         except Exception as exc:  # noqa: BLE001 - sin velas semanales: la tarjeta lo dice y el sesgo sigue
             self.publish("bias.weekly", {"symbol": symbol, "forecast": None, "error": f"{type(exc).__name__}: {exc}"})
             return
+        if result is not None and result.week_open is None and market_open(now):
+            self._week_key = None                                   # el broker aún no tiene la vela de la semana: se reintenta
         self.publish("bias.weekly", {"symbol": symbol, "forecast": result,
                                      "error": None if result else "faltan semanas cerradas (hacen falta 12)"})
 

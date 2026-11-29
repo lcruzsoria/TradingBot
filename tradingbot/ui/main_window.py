@@ -144,6 +144,8 @@ class MainWindow(QMainWindow):
         self.edit_markets_btn.clicked.connect(self.edit_watchlist)
         self.markets.symbol_selected.connect(self._on_market_clicked)
         self.bias_card.probe.connect(self._probe_trade)
+        self.bias_card.sketch.connect(self.open_week_sketch)
+        self._weekly: tuple[str, object] | None = None                # (símbolo, predicción semanal vigente)
         self.ring.skill_clicked.connect(self._show_skill)
         self.ring.free_slot_clicked.connect(self._show_free_slot)
         self.bridge.event.connect(self._on_event)
@@ -1431,11 +1433,19 @@ class MainWindow(QMainWindow):
 
     def _on_bias_weekly(self, p: dict) -> None:
         fc = p.get("forecast")
+        self._weekly = (p["symbol"], fc) if fc is not None else None
         self.bias_card.set_weekly(p["symbol"], fc, p.get("error"))
         if fc is None:
             self.log(f"bias: sin predicción semanal de {p['symbol']} - {p.get('error')}", tone="warn")
         else:
             self.log(f"bias: semana del {fc.week:%d/%m} en {p['symbol']} - {fc.headline} ({fc.sides}). {fc.reason}", tone="info")
+
+    def open_week_sketch(self) -> None:
+        """Dibujo de la vela semanal propuesta (enlace «Ver vela» de la tarjeta de Bias)."""
+        if self._weekly is None:
+            return
+        from .semana_sketch import WeekSketchDialog
+        WeekSketchDialog(self._weekly[1], self._weekly[0], self).exec()
 
     def _on_bias_history(self, p: dict) -> None:
         if p["symbol"] != self.charted_symbol or p["timeframe"] != self.current_tf():

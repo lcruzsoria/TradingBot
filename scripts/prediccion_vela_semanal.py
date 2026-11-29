@@ -18,9 +18,9 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy.stats import binomtest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from revision_semanal import ASSETS, CRT, TIPOS, VELAS, candle_type, crt_relation  # noqa: E402
 
 FORMA = {"Alcista llena": "Llena", "Bajista llena": "Llena", "Alcista: baja y luego sube": "Con reversión",
@@ -45,7 +45,9 @@ def weekly(symbol: str) -> pd.DataFrame:
         o, h, l, c = g["open"].iloc[0], g["high"].max(), g["low"].min(), g["close"].iloc[-1]
         ih, il = int(g["high"].idxmax()), int(g["low"].idxmin())
         first = "Mínimo" if (il < ih or (il == ih and c > o)) else "Máximo"
-        rows.append({"week": wk, "open": o, "high": h, "low": l, "close": c, "primero": first})
+        dow = g["dow"].where(g["dow"] != 6, 0)                           # el domingo cuenta como lunes
+        rows.append({"week": wk, "open": o, "high": h, "low": l, "close": c, "primero": first,
+                     "dia_max": int(dow.iloc[ih]), "dia_min": int(dow.iloc[il])})
     w = pd.DataFrame(rows)
     w["tipo"] = [candle_type(*r) for r in w[["open", "high", "low", "close"]].itertuples(index=False)]
     w["direccion"] = np.where(w["close"] >= w["open"], "Alcista", "Bajista")
@@ -122,6 +124,7 @@ METHODS = {"base": "Clase más frecuente", "repetir": "Repetir la semana anterio
 
 
 def score(res: pd.DataFrame, target: str) -> dict:
+    from scipy.stats import binomtest
     n = len(res)
     out = {"Semanas": n}
     base_acc = (res["base"] == res[target]).mean()
@@ -177,8 +180,13 @@ def main() -> None:
             order = np.argsort(p)[::-1]
             row[label] = f"{m.classes_[order[0]]} ({p[order[0]]:.0%})"
             row[f"{label}: 2ª opción"] = f"{m.classes_[order[1]]} ({p[order[1]]:.0%})"
+        from tradingbot.skills.bias.semanal import predict
+        dec = ASSETS[sym][3]
+        fc = predict(w["open"], w["high"], w["low"], w["close"], row["Semana"])
+        row["Predicción completa (Claude)"] = fc.summary(lambda x: f"{x:.{dec}f}") if fc else ""
         latest.append(row)
     latest = pd.DataFrame(latest)
+    evid = evidencia(data)
 
     # la pista que sí funciona: el rango de la semana anterior frente a su media decide la relación CRT
     d = data.dropna(subset=["rango_rel", "crt"]).copy()
@@ -193,6 +201,8 @@ def main() -> None:
     with pd.ExcelWriter(out) as xw:
         summ.to_excel(xw, sheet_name="Resultados", index=False)
         latest.to_excel(xw, sheet_name="Predicción próxima semana", index=False)
+        for name, df_ in evid.items():
+            df_.to_excel(xw, sheet_name=name)
         pistas.to_excel(xw, sheet_name="CRT según rango anterior")
         pistas2.to_excel(xw, sheet_name="CRT según CRT anterior")
         for label, res in detail.items():
@@ -210,6 +220,56 @@ def main() -> None:
     format_excel(out)
     print(out)
     print(tabla_bot(data))
+
+
+def evidencia(data: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    """Niveles de referencia (4 semanas y NWOG) y día del máximo y del mínimo: ¿aportan algo? (desde 2010)."""
+    tol, sweep = 0.05, 0.20                   # el extremo se gira en el nivel: de 5 % por dentro a 20 % por fuera de la media
+    rows = []
+    for sym, w in data.groupby("symbol"):
+        w = w.reset_index(drop=True)
+        e = (w["high"] - w["low"]).rolling(12).mean().shift(1)
+        for t in range(6, len(w)):
+            if w["week"][t].year < 2010 or pd.isna(e[t]):
+                continue
+            lv = {}
+            for k in range(1, 5):
+                lv[f"sem{k}h"], lv[f"sem{k}l"] = w["high"][t - k], w["low"][t - k]
+            for k in range(0, 5):
+                a, b = w["close"][t - k - 1], w["open"][t - k]
+                lv[f"nwog{k}t"], lv[f"nwog{k}b"], lv[f"nwog{k}c"] = max(a, b), min(a, b), (a + b) / 2
+            rows.append((w["high"][t], w["low"][t], e[t], lv))
+    out = []
+    for name, keys in (("Máx./mín. de 4 semanas", "sem"), ("NWOG de esta y 4 semanas (techo, suelo, CE)", "nwog"), ("Todos", "")):
+        res = {}
+        for shift, label in ((0.0, "Niveles reales"), (None, "Mismos niveles desplazados ±0,35 y ±0,6 (control)")):
+            hh = hl = n = 0
+            for h, l, e, lv in rows:
+                for s_ in ([0.0] if shift is not None else [-0.6, -0.35, 0.35, 0.6]):
+                    p = np.array([v + s_ * e for k, v in lv.items() if k.startswith(keys)])
+                    hh += ((h >= p - tol * e) & (h <= p + sweep * e)).any()
+                    hl += ((l >= p - sweep * e) & (l <= p + tol * e)).any()
+                    n += 1
+            res[f"{label}: máximo"], res[f"{label}: mínimo"] = hh / n, hl / n
+        out.append({"Niveles": name, **res})
+    niveles = pd.DataFrame(out).set_index("Niveles")
+    d = data[data["week"].dt.year >= 2010].dropna(subset=["crt"])
+    dias = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes"]
+    lado = np.where(d["crt"].str.startswith("Exterior"), "Toma los dos",
+                    np.where(d["crt"].isin(["Barre máximo y cierra dentro", "Rompe y cierra arriba"]), "Toma solo el PWH",
+                             np.where(d["crt"] == "Interior", "Se queda dentro", "Toma solo el PWL")))
+    dmax = pd.crosstab(lado, d["dia_max"], normalize="index").rename(columns=dict(enumerate(dias)))
+    dmin = pd.crosstab(lado, d["dia_min"], normalize="index").rename(columns=dict(enumerate(dias)))
+    dmax.loc["Todas"] = d["dia_max"].value_counts(normalize=True).sort_index().values
+    dmin.loc["Todas"] = d["dia_min"].value_counts(normalize=True).sort_index().values
+    a = data.dropna(subset=["crt", "prev_crt"])
+    toma_h = a["crt"].isin(["Barre máximo y cierra dentro", "Rompe y cierra arriba", "Exterior (barre ambos)"])
+    toma_l = a["crt"].isin(["Barre mínimo y cierra dentro", "Rompe y cierra abajo", "Exterior (barre ambos)"])
+    prev = pd.DataFrame({"Vela -1 frente a -2": a["prev_crt"], "Semanas": 1, "Siguiente alcista": a["direccion"] == "Alcista",
+                         "Toma el PWH": toma_h, "Toma el PWL": toma_l}).groupby("Vela -1 frente a -2").agg(
+        {"Semanas": "sum", "Siguiente alcista": "mean", "Toma el PWH": "mean", "Toma el PWL": "mean"}).reindex(CRT)
+    prev.loc["Todas"] = [len(a), (a["direccion"] == "Alcista").mean(), toma_h.mean(), toma_l.mean()]
+    return {"Evidencia niveles": niveles, "Día del máximo": dmax, "Día del mínimo": dmin, "Vela -1 frente a -2": prev}
 
 
 def tabla_bot(data: pd.DataFrame) -> str:

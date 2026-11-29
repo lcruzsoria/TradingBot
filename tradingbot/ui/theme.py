@@ -348,6 +348,7 @@ QLabel#BiasValue {{ font-size: 20px; font-weight: 800; background: transparent; 
 QFrame#BiasCard[state="bull"] QLabel#BiasValue {{ color: {BULL}; }}
 QFrame#BiasCard[state="bear"] QLabel#BiasValue {{ color: {BEAR}; }}
 QLabel#WeekValue {{ font-size: 14px; font-weight: 700; background: transparent; color: {TEXT}; }}
+QLabel#WeekLink {{ color: {ACCENT}; font-size: 10px; font-weight: 600; background: transparent; text-decoration: underline; }}
 QWidget#WeekBox {{ background: transparent; border-left: 1px solid {BORDER}; }}
 QLabel#BiasDetail {{ color: {MUTED}; font-size: 10px; background: transparent; }}
 
