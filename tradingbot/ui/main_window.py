@@ -449,8 +449,11 @@ class MainWindow(QMainWindow):
         for i, btn in enumerate((self.level_btns["tdo"], self.level_btns["midnight"],
                                  self.level_btns["pdhl"], self.tbr_btn)):
             grid.addWidget(btn, i // 2, i % 2 + 1)
-        grid.addWidget(self.hist_btn, 1, 0)                  # bajo SMA
-        self.hist_btn.setVisible(self.strategy != "crt_c3")  # CRT_C3: las franjas de cuartos sustituyen al histograma del sesgo
+        if self.strategy == "crt_c3":                         # CRT_C3: las franjas de cuartos sustituyen al histograma del sesgo
+            self.hist_btn.setParent(None)
+            self.hist_btn.hide()
+        else:
+            grid.addWidget(self.hist_btn, 1, 0)              # bajo SMA
         grid.addWidget(self.fibo_btn, 0, 3)
         grid.addWidget(self.pos_btn, 0 if self.gaps_profile else 1, 3)     # sin Fibo, Entradas sube a su sitio
         sma_cell = QWidget()
@@ -461,7 +464,18 @@ class MainWindow(QMainWindow):
         sma_row.addWidget(self.sma_cfg_btn)
         sma_row.addWidget(self.eob_btn)                       # EOB, junto al botón SMA / VWAP
         sma_row.addWidget(self.eob_cfg_btn)
-        if self.strategy == "crt":
+        if self.strategy == "crt_c3":                        # sin Sesgo: EOB arriba y SMA / VWAP debajo, así caben todos los TF
+            sma_row.removeWidget(self.eob_btn)
+            sma_row.removeWidget(self.eob_cfg_btn)
+            eob_cell = QWidget()
+            eob_row = QHBoxLayout(eob_cell)
+            eob_row.setContentsMargins(0, 0, 0, 0)
+            eob_row.setSpacing(4)
+            eob_row.addWidget(self.eob_btn, 1)
+            eob_row.addWidget(self.eob_cfg_btn)
+            grid.addWidget(eob_cell, 0, 0)
+            grid.addWidget(sma_cell, 1, 0)
+        elif self.strategy == "crt":
             grid.addWidget(self.crt_btn, 0, 0)               # CRT va donde en los demás perfiles va la SMA
             grid.addWidget(sma_cell, 0, 3)                   # y la SMA pasa al hueco de Fibo, que este perfil no usa
         else:
@@ -475,6 +489,8 @@ class MainWindow(QMainWindow):
             top.addLayout(gaps_col)
         top.addLayout(grid)
         self.bias_card = BiasCard()
+        if self.strategy == "crt_c3":
+            self.bias_card.make_week_first()
         top.addWidget(self.bias_card)
         chart_panel.body.addLayout(top)
         self.progress = QProgressBar()

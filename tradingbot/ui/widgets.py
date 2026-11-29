@@ -288,6 +288,7 @@ class BiasCard(QFrame):
         text.addWidget(self.value)
         text.addWidget(self.detail)
         text.addStretch(1)
+        self._text = text
         lay.addLayout(text, 1)
 
         # Predicción de la vela de la semana (relación CRT con la anterior): fija toda la semana de trading
@@ -318,6 +319,14 @@ class BiasCard(QFrame):
         self.week_box.setToolTip("Predicción de la vela semanal: se calcula al abrir el mercado el domingo y vale toda la semana")
         lay.addWidget(self.week_box)
         lay.addLayout(chips)
+
+    def make_week_first(self) -> None:
+        """Zona del sesgo estrecha y la de la semana con todo el sitio (perfil CRT_C3: la predicción semanal es lo principal)."""
+        lay = self.layout()
+        lay.setStretchFactor(self._text, 0)
+        lay.setStretchFactor(self.week_box, 1)
+        for w in (self.caption, self.value, self.detail):
+            w.setMaximumWidth(92)
 
     def set_loading(self) -> None:
         self.detail.setText("Calculando…")
