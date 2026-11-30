@@ -12,6 +12,8 @@ Tipo "cuerpo" (recuadro azul): la MECHA de la vela cubre por completo el CUERPO 
            su apertura (el techo de su propio cuerpo) queda en o por debajo de la base de ese cuerpo.
   Alcista: una blanca cuya mecha inferior cubre todo el cuerpo de la anterior: su mínimo llega a la base de ese cuerpo
            y su apertura queda en o por encima del techo de ese cuerpo.
+  No vale si la EOB barre el otro extremo de la anterior: la bajista no puede bajar del mínimo de la anterior (ese
+  barrido del mínimo es señal alcista) y la alcista no puede superar su máximo.
   El recuadro va sobre esa mecha (la que cubre el cuerpo) y empieza en la propia vela EOB.
 
 Filtro de mecha (min_wick_pct, 0-50 %): la mecha que marca el recuadro debe medir al menos ese % del tamaño total
@@ -58,8 +60,8 @@ def find_eob(o, h, l, c, last_n: int | None = DEFAULT_EOB_BARS, min_wick_pct: fl
     masks = (
         ("mecha", "bear", (pc > po) & down & (co >= po) & (cc <= pl)),
         ("mecha", "bull", (pc < po) & up & (co <= po) & (cc >= ph)),
-        ("cuerpo", "bear", down & (ch >= ptop) & (co <= pbot)),
-        ("cuerpo", "bull", up & (cl <= pbot) & (co >= ptop)),
+        ("cuerpo", "bear", down & (ch >= ptop) & (co <= pbot) & (cl >= pl)),   # sin barrer el mínimo de la anterior
+        ("cuerpo", "bull", up & (cl <= pbot) & (co >= ptop) & (ch <= ph)),     # sin barrer el máximo de la anterior
     )
     out: list[Eob] = []
     for kind, side, mask in masks:
