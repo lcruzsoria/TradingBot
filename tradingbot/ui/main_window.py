@@ -416,6 +416,17 @@ class MainWindow(QMainWindow):
         self.hist_btn.setCheckable(True)
         self.hist_btn.setToolTip("Histograma de la puntuación del sesgo en cada vela del timeframe visible, bajo el gráfico.\n"
                                  "Verde: sesgo alcista; rojo: bajista; gris: sin sesgo. Las líneas discontinuas marcan el umbral.")
+        # Cuartos (perfiles con el modo gráfico de Enigma369): zonas verticales de los cuartos en el gráfico; apagado, gráfico limpio
+        enigma_cfg = self.manager.skills.get("enigma369")
+        self.quarters_btn = QPushButton("Cuartos")
+        self.quarters_btn.setProperty("chip", "true")
+        self.quarters_btn.setCheckable(True)
+        self.quarters_btn.setToolTip("Muestra en el gráfico las zonas verticales de los cuartos (alineaciones 3-6-9, inicio y fin del "
+                                     "cuarto en curso y ventanas). Desactivado, el gráfico queda limpio; las franjas de abajo siguen.")
+        self.quarters_btn.setVisible(self.strategy in QUARTER_PROFILES)
+        self.quarters_btn.setChecked(enigma_cfg is None or enigma_cfg.settings.get_bool("SHOW_ZONES", True))
+        self.quarters_btn.toggled.connect(lambda _on: self._paint_enigma())
+        self._enigma_last: dict | None = None                   # lo último que publicó la skill Enigma369
         tools = QHBoxLayout()
         tools.setSpacing(6)
         self.tf_group = QButtonGroup(self)
@@ -449,6 +460,8 @@ class MainWindow(QMainWindow):
         for i, btn in enumerate((self.level_btns["tdo"], self.level_btns["midnight"],
                                  self.level_btns["pdhl"], self.tbr_btn)):
             grid.addWidget(btn, i // 2, i % 2 + 1)
+        if self.strategy in QUARTER_PROFILES:                # bajo Midnight (estos perfiles no tienen TBR)
+            grid.addWidget(self.quarters_btn, 1, 2)
         if self.strategy == "crt_c3":                         # CRT_C3: las franjas de cuartos sustituyen al histograma del sesgo
             self.hist_btn.setParent(None)
             self.hist_btn.hide()
@@ -489,8 +502,6 @@ class MainWindow(QMainWindow):
             top.addLayout(gaps_col)
         top.addLayout(grid)
         self.bias_card = BiasCard()
-        if self.strategy == "crt_c3":
-            self.bias_card.make_week_first()
         top.addWidget(self.bias_card)
         chart_panel.body.addLayout(top)
         self.progress = QProgressBar()
@@ -592,6 +603,10 @@ class MainWindow(QMainWindow):
         rules.body.addWidget(self.rules_list)
         self.recalc_btn = QPushButton("Recalcular sesgo")
         rules.body.addWidget(self.recalc_btn)
+        if self.strategy == "crt_c3":                        # CRT_C3: la predicción de la vela semanal va aquí, sin recalcular
+            rules.title.setText("Sesgo")
+            rules.body.insertWidget(0, self.bias_card.take_week_box())
+            self.recalc_btn.hide()
         col.addWidget(rules)
         return side
 
@@ -811,9 +826,18 @@ class MainWindow(QMainWindow):
     def _on_enigma(self, p: dict) -> None:
         if p["symbol"] != self.charted_symbol or p["timeframe"] != self.current_tf():
             return                                      # llega tarde: ya se está viendo otro gráfico
-        self.chart.set_enigma(p.get("areas", []) if p.get("available") else [], p.get("quarter_lines") if p.get("available") else None,
-                             p.get("triples") if p.get("available") else None, p.get("windows") if p.get("available") else None)
+        self._enigma_last = p
+        self._paint_enigma()
         self.enigma.set_data(p, self.ENIGMA_NAMES)
+
+    def _paint_enigma(self) -> None:
+        """Zonas verticales de los cuartos en el gráfico, solo con el botón Cuartos activo (o en perfiles sin ese botón)."""
+        p = self._enigma_last
+        shown = p is not None and p.get("available") and (self.quarters_btn.isChecked() or self.strategy not in QUARTER_PROFILES)
+        if not shown:
+            self.chart.set_enigma([])
+            return
+        self.chart.set_enigma(p.get("areas", []), p.get("quarter_lines"), p.get("triples"), p.get("windows"))
 
     def current_tf(self) -> str:
         btn = self.tf_group.checkedButton()

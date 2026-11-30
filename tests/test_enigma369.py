@@ -266,3 +266,31 @@ def test_backtest_de_extremos_en_la_ventana():
     assert d.days == {1} and d.extremos.tiles["days"].value.text() == "1"
     d.set_pattern("Mínimo")
     assert len(d.extremos.cells.rows) == 16
+
+
+def test_boton_cuartos_limpia_el_grafico(monkeypatch, tmp_path):
+    """CRT_C3: el botón Cuartos (bajo Midnight) muestra u oculta las zonas verticales; las franjas de abajo no cambian."""
+    from PySide6.QtWidgets import QApplication
+    from tradingbot import settings
+    from tradingbot.core import EventBus, Services, SkillManager
+    from tradingbot.envconfig import EnvConfig
+    from tradingbot.ui.main_window import MainWindow
+    import tradingbot.skills  # noqa: F401
+    QApplication.instance() or QApplication([])
+    monkeypatch.setattr(settings, "SETTINGS_FILE", tmp_path / "s.json")
+    cfg = {"app": {"symbol": "NAS100", "timeframe": "5m", "watchlist": ["NAS100"], "strategy": "crt_c3"}}
+    win = MainWindow(EventBus(), SkillManager(EventBus(), Services(None, None, cfg, EnvConfig()), [{"type": "levels"}]), cfg, "t")
+    assert win.quarters_btn.text() == "Cuartos" and win.quarters_btn.isChecked() and not win.quarters_btn.isHidden()
+    ts = np.arange(srv(2026, 11, 9, 0, 0), srv(2026, 11, 9, 18, 0), 300)
+    res = c.compute(ts, AHEAD, anchor_hour=18)
+    win.charted_symbol = "NAS100"
+    for btn in win.tf_group.buttons():
+        btn.setChecked(btn.property("tf") == "5m")
+    win._on_enigma({"symbol": "NAS100", "timeframe": "5m", "available": True, "mode": "semana", "now": [], "alignments_now": [], **res})
+    assert win.chart.enigma_item_count == len(res["areas"]) >= 1
+    win.quarters_btn.setChecked(False)
+    assert win.chart.enigma_item_count == 0 and not win.chart.enigma._lines and not win.chart.enigma._windows
+    win.quarters_btn.setChecked(True)
+    assert win.chart.enigma_item_count == len(res["areas"])
+    assert win.recalc_btn.isHidden() and win.rules_panel.title.text() == "Sesgo"          # sin recalcular; la semana, en la tarjeta del sesgo
+    assert win.bias_card.week_box.parent() is not win.bias_card and win.rules_panel.isAncestorOf(win.bias_card.week_box)

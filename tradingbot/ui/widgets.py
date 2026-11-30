@@ -320,13 +320,17 @@ class BiasCard(QFrame):
         lay.addWidget(self.week_box)
         lay.addLayout(chips)
 
-    def make_week_first(self) -> None:
-        """Zona del sesgo estrecha y la de la semana con todo el sitio (perfil CRT_C3: la predicción semanal es lo principal)."""
+    def take_week_box(self) -> QWidget:
+        """Saca la predicción semanal de la tarjeta (perfil CRT_C3: va en la tarjeta del sesgo, a la derecha) y deja la tarjeta
+        compacta, solo sesgo y Long / Short, para que quepan todos los timeframes en la cabecera del gráfico."""
         lay = self.layout()
+        lay.removeWidget(self.week_box)
         lay.setStretchFactor(self._text, 0)
-        lay.setStretchFactor(self.week_box, 1)
         for w in (self.caption, self.value, self.detail):
             w.setMaximumWidth(92)
+        self.week_box.setObjectName("WeekPanel")              # sin la raya de separación de la tarjeta
+        self.week_box.layout().setContentsMargins(0, 0, 0, 4)
+        return self.week_box
 
     def set_loading(self) -> None:
         self.detail.setText("Calculando…")
