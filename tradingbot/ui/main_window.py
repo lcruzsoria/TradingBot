@@ -43,7 +43,7 @@ from .theme_dialog import ThemeDialog
 from .watchlist_dialog import WatchlistDialog
 from ..skills.setup.account import outcome
 from .. import envconfig, settings
-from .widgets import STALE_AFTER_SECONDS, BiasCard, MarketsGrid, Panel, RulesList, StatBlock, repolish
+from .widgets import STALE_AFTER_SECONDS, BiasCard, MarketsGrid, Panel, RulesList, StatBlock, WeekPanel, repolish
 
 
 RIGHT_WIDTH = 392                    # columna de la derecha (Skills y debajo) y área Stats, encima: mismo ancho
@@ -603,10 +603,15 @@ class MainWindow(QMainWindow):
         rules.body.addWidget(self.rules_list)
         self.recalc_btn = QPushButton("Recalcular sesgo")
         rules.body.addWidget(self.recalc_btn)
-        if self.strategy == "crt_c3":                        # CRT_C3: la predicción de la vela semanal va aquí, sin recalcular
+        self.week_panel: WeekPanel | None = None
+        if self.strategy == "crt_c3":                        # CRT_C3: solo la predicción de la vela semanal, sin reglas ni recalcular
             rules.title.setText("Sesgo")
-            rules.body.insertWidget(0, self.bias_card.take_week_box())
-            self.recalc_btn.hide()
+            for w in (self.rules_when, rules.note, self.rules_list, self.recalc_btn):
+                w.hide()
+            self.bias_card.drop_week()
+            self.week_panel = WeekPanel()
+            self.week_panel.sketch.connect(self.open_week_sketch)
+            rules.body.insertWidget(0, self.week_panel)
         col.addWidget(rules)
         return side
 
@@ -1477,6 +1482,8 @@ class MainWindow(QMainWindow):
         fc = p.get("forecast")
         self._weekly = (p["symbol"], fc) if fc is not None else None
         self.bias_card.set_weekly(p["symbol"], fc, p.get("error"))
+        if self.week_panel is not None:
+            self.week_panel.set_forecast(p["symbol"], fc, p.get("error"))
         if fc is None:
             self.log(f"bias: sin predicción semanal de {p['symbol']} - {p.get('error')}", tone="warn")
         else:

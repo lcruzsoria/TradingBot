@@ -350,6 +350,10 @@ QFrame#BiasCard[state="bear"] QLabel#BiasValue {{ color: {BEAR}; }}
 QLabel#WeekValue {{ font-size: 14px; font-weight: 700; background: transparent; color: {TEXT}; }}
 QLabel#WeekLink {{ color: {ACCENT}; font-size: 10px; font-weight: 600; background: transparent; text-decoration: underline; }}
 QWidget#WeekBox {{ background: transparent; border-left: 1px solid {BORDER}; }}
+QLabel#WeekHero {{ font-size: 22px; font-weight: 800; background: transparent; color: {TEXT}; }}
+QLabel#WeekHeroPct {{ font-size: 22px; font-weight: 300; background: transparent; color: {TEXT}; }}
+QLabel#WeekRowName, QLabel#WeekRowPct {{ font-size: 11px; font-weight: 600; background: transparent; color: {TEXT}; }}
+QLabel#WeekChip {{ font-size: 10px; color: {TEXT}; background: {PANEL_ALT}; border: 1px solid {BORDER}; border-radius: 9px; padding: 2px 8px; }}
 QLabel#BiasDetail {{ color: {MUTED}; font-size: 10px; background: transparent; }}
 
 QLabel#Chip {{ border-radius: 4px; padding: 2px 8px; font-size: 11px; font-weight: 600; background: {mix(PANEL, TEXT, 0.06)}; color: {MUTED}; }}

@@ -293,4 +293,13 @@ def test_boton_cuartos_limpia_el_grafico(monkeypatch, tmp_path):
     win.quarters_btn.setChecked(True)
     assert win.chart.enigma_item_count == len(res["areas"])
     assert win.recalc_btn.isHidden() and win.rules_panel.title.text() == "Sesgo"          # sin recalcular; la semana, en la tarjeta del sesgo
-    assert win.bias_card.week_box.parent() is not win.bias_card and win.rules_panel.isAncestorOf(win.bias_card.week_box)
+    assert win.bias_card.week_box.isHidden() and win.rules_panel.isAncestorOf(win.week_panel)
+    assert win.rules_list.isHidden() and win.rules_when.isHidden() and win.rules_panel.note.isHidden()      # sin votos ni puntos de las reglas
+    from datetime import date
+    from tradingbot.skills.bias.semanal import WeeklyForecast
+    fc = WeeklyForecast(date(2026, 11, 30), 110.0, 90.0, 1.0, 0.8, (1, 2), (0.07, 0.275, 0.05, 0.432, 0.07, 0.102), 1293,
+                        mean_range=20.0, prev_close=105.0, prev_open=95.0, prev_relation="Interior")
+    win._on_bias_weekly({"symbol": "NAS100", "forecast": fc})
+    assert win.week_panel.scenario.text() == "Rompe PWH" and win.week_panel.prob.text() == "43%"
+    assert win.week_panel.side_rows["pwh"][1].text() == "81%" and win.week_panel.other_rows[0][0].text() == "Barre PWH y vuelve"
+    assert "sin sesgo" in win.week_panel.prev_chip.text()

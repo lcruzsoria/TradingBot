@@ -320,17 +320,13 @@ class BiasCard(QFrame):
         lay.addWidget(self.week_box)
         lay.addLayout(chips)
 
-    def take_week_box(self) -> QWidget:
-        """Saca la predicción semanal de la tarjeta (perfil CRT_C3: va en la tarjeta del sesgo, a la derecha) y deja la tarjeta
-        compacta, solo sesgo y Long / Short, para que quepan todos los timeframes en la cabecera del gráfico."""
-        lay = self.layout()
-        lay.removeWidget(self.week_box)
-        lay.setStretchFactor(self._text, 0)
+    def drop_week(self) -> None:
+        """Sin la predicción semanal (perfil CRT_C3: va en la tarjeta Sesgo, `WeekPanel`): la tarjeta queda compacta, solo
+        sesgo y Long / Short, para que quepan todos los timeframes en la cabecera del gráfico."""
+        self.week_box.hide()
+        self.layout().setStretchFactor(self._text, 0)
         for w in (self.caption, self.value, self.detail):
             w.setMaximumWidth(92)
-        self.week_box.setObjectName("WeekPanel")              # sin la raya de separación de la tarjeta
-        self.week_box.layout().setContentsMargins(0, 0, 0, 4)
-        return self.week_box
 
     def set_loading(self) -> None:
         self.detail.setText("Calculando…")
@@ -468,3 +464,169 @@ class RulesList(QWidget):
             empty.setObjectName("Muted")
             self._rows.addWidget(empty)
         self._rows.addStretch(1)
+
+
+class ProbBar(QWidget):
+    """Barra fina con la probabilidad (0-1) rellena en su color."""
+
+    def __init__(self, color: str = "", height: int = 6) -> None:
+        super().__init__()
+        self.value, self.color = 0.0, color
+        self.setFixedHeight(height)
+        self.setMinimumWidth(40)
+
+    def set_value(self, value: float, color: str | None = None) -> None:
+        self.value = max(0.0, min(1.0, float(value)))
+        if color:
+            self.color = color
+        self.update()
+
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        from PySide6.QtGui import QColor, QPainter
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
+        r = self.height() / 2
+        track = QColor(theme.BORDER or "#333")
+        p.setBrush(track)
+        p.drawRoundedRect(self.rect(), r, r)
+        w = int(self.width() * self.value)
+        if w > 0:
+            p.setBrush(QColor(self.color or theme.ACCENT))
+            p.drawRoundedRect(0, 0, max(w, self.height()), self.height(), r, r)
+        p.end()
+
+
+class WeekPanel(QWidget):
+    """Predicción de la vela semanal a lo grande (perfil CRT_C3, en la tarjeta Sesgo): escenario más probable, qué lado
+    del rango anterior toma, los otros escenarios, días del máximo y del mínimo y la vela -1."""
+
+    sketch = Signal()
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setObjectName("WeekPanel")
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(6)
+        head = QHBoxLayout()
+        self.caption = QLabel("Semana")
+        self.caption.setObjectName("CardNote")
+        self.link = ClickableLabel("Ver vela ▸")
+        self.link.setObjectName("WeekLink")
+        self.link.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.link.setToolTip("Dibujo esquemático de la vela semanal propuesta y el motivo")
+        self.link.clicked.connect(self.sketch.emit)
+        self.link.hide()
+        head.addWidget(self.caption, 1)
+        head.addWidget(self.link)
+        lay.addLayout(head)
+        hero = QHBoxLayout()                                   # escenario y su probabilidad, grandes
+        self.scenario = QLabel("Sin predicción")
+        self.scenario.setObjectName("WeekHero")
+        self.prob = QLabel("")
+        self.prob.setObjectName("WeekHeroPct")
+        hero.addWidget(self.scenario, 1)
+        hero.addWidget(self.prob, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom)
+        lay.addLayout(hero)
+        self.note = QLabel("Carga velas para predecirla")
+        self.note.setObjectName("BiasDetail")
+        self.note.setWordWrap(True)
+        lay.addWidget(self.note)
+        sides = QGridLayout()                                  # qué lado del rango anterior toma
+        sides.setHorizontalSpacing(8)
+        sides.setVerticalSpacing(4)
+        self.side_rows = {}
+        for row, key in enumerate(("pwh", "pwl")):
+            name = QLabel("Toma PWH" if key == "pwh" else "Toma PWL")
+            name.setObjectName("WeekRowName")
+            bar = ProbBar(height=7)
+            pct = QLabel("")
+            pct.setObjectName("WeekRowPct")
+            pct.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            pct.setMinimumWidth(36)
+            sides.addWidget(name, row, 0)
+            sides.addWidget(bar, row, 1)
+            sides.addWidget(pct, row, 2)
+            self.side_rows[key] = (bar, pct)
+        sides.setColumnStretch(1, 1)
+        self.sides_box = QWidget()
+        self.sides_box.setLayout(sides)
+        sides.setContentsMargins(0, 2, 0, 2)
+        lay.addWidget(self.sides_box)
+        self.others_title = QLabel("Otros escenarios")
+        self.others_title.setObjectName("CardNote")
+        lay.addWidget(self.others_title)
+        others = QGridLayout()
+        others.setHorizontalSpacing(8)
+        others.setVerticalSpacing(3)
+        self.other_rows = []
+        for row in range(3):
+            name = QLabel("")
+            name.setObjectName("BiasDetail")
+            bar = ProbBar(height=4)
+            pct = QLabel("")
+            pct.setObjectName("BiasDetail")
+            pct.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            pct.setMinimumWidth(36)
+            others.addWidget(name, row, 0)
+            others.addWidget(bar, row, 1)
+            others.addWidget(pct, row, 2)
+            self.other_rows.append((name, bar, pct))
+        others.setColumnStretch(1, 1)
+        others.setColumnMinimumWidth(0, 120)
+        self.others_box = QWidget()
+        self.others_box.setLayout(others)
+        others.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(self.others_box)
+        chips = QHBoxLayout()                                  # días del máximo y del mínimo, y la vela -1
+        chips.setSpacing(6)
+        self.high_chip, self.low_chip, self.prev_chip = QLabel(""), QLabel(""), QLabel("")
+        for chip in (self.high_chip, self.low_chip, self.prev_chip):
+            chip.setObjectName("WeekChip")
+            chips.addWidget(chip)
+        chips.addStretch(1)
+        lay.addLayout(chips)
+        self._show_detail(False)
+
+    def _show_detail(self, on: bool) -> None:
+        for w in (self.sides_box, self.others_title, self.others_box, self.high_chip, self.low_chip, self.link):
+            w.setVisible(on)
+        self.prev_chip.setVisible(on and bool(self.prev_chip.text()))
+        self.note.setVisible(not on)
+
+    def set_forecast(self, symbol: str, fc, error: str | None = None) -> None:
+        if fc is None:
+            self.caption.setText(f"Semana · {symbol}" if symbol else "Semana")
+            self.scenario.setText("Sin predicción")
+            self.scenario.setStyleSheet("")
+            self.prob.setText("")
+            self.note.setText(error or "")
+            self.setToolTip(error or "")
+            self._show_detail(False)
+            return
+        from ..skills.bias.semanal import PREV_RULE, SIDE_OF
+        self.caption.setText(f"Semana del {fc.week:%d/%m} · {symbol}")
+        (name, p), *rest = fc.ranked
+        side = SIDE_OF[fc.top]
+        color = {"pwh": theme.BULL, "pwl": theme.BEAR}.get(side, theme.TEXT)
+        self.scenario.setText(name)
+        self.scenario.setStyleSheet(f"color: {color};")
+        self.prob.setText(f"{p:.0%}")
+        self.prob.setStyleSheet(f"color: {color};")
+        for key, value, col in (("pwh", fc.p_pwh, theme.BULL), ("pwl", fc.p_pwl, theme.BEAR)):
+            bar, pct = self.side_rows[key]
+            bar.set_value(value, col)
+            pct.setText(f"{value:.0%}")
+        for (lab, bar, pct), (n, q) in zip(self.other_rows, rest[:3]):
+            lab.setText(n)
+            bar.set_value(q, theme.MUTED)
+            pct.setText(f"{q:.0%}")
+        (dh, ph), (dl, pl) = fc.high_day, fc.low_day
+        self.high_chip.setText(f"▲ Máx. {dh[:3]} {ph:.0%}")
+        self.low_chip.setText(f"▼ Mín. {dl[:3]} {pl:.0%}")
+        self.prev_chip.setText(f"Vela -1: {PREV_RULE[fc.prev_relation][0].split(' (')[0]}" if fc.prev_relation in PREV_RULE else "")
+        self.prev_chip.setToolTip(fc.prev_text)
+        others = "<br>".join(f"{n}: {q:.0%}" for n, q in fc.ranked)
+        self.setToolTip(f"<p style='max-width:420px'>{fc.reason}</p><p>{others}</p>")
+        self._show_detail(True)
