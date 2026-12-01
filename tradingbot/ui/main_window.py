@@ -502,6 +502,7 @@ class MainWindow(QMainWindow):
             top.addLayout(gaps_col)
         top.addLayout(grid)
         self.bias_card = BiasCard()
+        self.bias_card.week_box.hide()                       # la predicción de la vela semanal solo se ve en CRT_C3 (tarjeta Sesgo)
         top.addWidget(self.bias_card)
         chart_panel.body.addLayout(top)
         self.progress = QProgressBar()

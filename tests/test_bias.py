@@ -383,6 +383,7 @@ def test_el_boton_sesgo_muestra_el_histograma_bajo_el_grafico(tmp_path, monkeypa
     cfg = {"app": {"symbol": "EURUSD", "timeframe": "1h", "watchlist": ["EURUSD"]}}
     win = MainWindow(EventBus(), SkillManager(EventBus(), Services(None, None, cfg, EnvConfig()), [{"type": "levels"}]), cfg, "t")
     assert win.hist_btn.text() == "Sesgo" and not win.hist_btn.isChecked() and not win.bias_hist.isVisibleTo(win)
+    assert win.bias_card.week_box.isHidden() and win.week_panel is None       # sin predicción semanal fuera de CRT_C3
     win.hist_btn.setChecked(True)
     assert win.bias_hist.isVisibleTo(win)
     df = htf_frame([(105, 95, 100), (110, 98, 108)])
