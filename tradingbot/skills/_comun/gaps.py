@@ -14,7 +14,7 @@ import numpy as np
 
 DAY = 86400
 DEFAULT_HOUR = 17 * 60             # minutos desde medianoche de NY: cierre diario
-BREAK_MAX = 3 * 3600               # una pausa de más de esto entre dos velas no es la diaria: es el fin de semana (o un festivo)
+BREAK_MAX = 24 * 3600 - 1          # pausa máxima del cierre diario: también cuenta la de un festivo con cierre temprano (Thanksgiving: 13:00 → 18:00)
 WEEKEND_MIN = 24 * 3600
 
 
