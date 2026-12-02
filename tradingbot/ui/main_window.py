@@ -316,7 +316,7 @@ class MainWindow(QMainWindow):
         self.tbr_btn = QPushButton("TBR")
         self.tbr_btn.setProperty("chip", "true")
         self.tbr_btn.setCheckable(True)
-        self.tbr_btn.setToolTip("Mostrar las zonas horarias (hora de NY) y sus niveles High, Low y 50 %")
+        self.tbr_btn.setToolTip("Mostrar las zonas horarias (hora de NY) y sus niveles High, Low y 50 %. Clic dentro de una zona: sus desviaciones estándar ±1, ±2 y ±3")
         tbr_skill = self.manager.skills.get("tbr")
         self.tbr_btn.setVisible(tbr_skill is not None)
         self.tbr_btn.setChecked(tbr_skill is not None and tbr_skill.settings.get_bool("SHOW", False))

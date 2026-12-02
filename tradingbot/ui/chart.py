@@ -58,6 +58,8 @@ RESULT_TEXT = {"TP": "#2ECC71", "Setup OK sin Entrada": "#FFA726", "SL grande": 
 BOX_BORDER = {"objetivo": "#26A69A", "be": BE_GRAY}     # borde de la caja de la posición: verde si fue TP, gris si fue BE
 
 
+TBR_SD = (1, 2, 3)          # desviaciones estándar de un TBR: múltiplos de su rango por encima del High y por debajo del Low
+
 class _StripePill(pg.TextItem):
     """Base de las etiquetas del gráfico: una barra fina de color (el veredicto de Cortex) en el borde izquierdo."""
     _bar: QColor | None = None
@@ -502,6 +504,7 @@ class ChartView(pg.PlotWidget):
         self._tbr_opacity = 0.12
         self._tbr_line_opacity = 0.6
         self._tbr_visible = False
+        self._tbr_sd: set[tuple[str, object]] = set()   # TBR pulsados (zona, día): se dibujan sus desviaciones
         self.enigma = EnigmaAreas()               # áreas de alineación de la skill Enigma369
         self.enigma.setZValue(-9)                 # detrás de las velas
         pi.addItem(self.enigma, ignoreBounds=True)
@@ -789,6 +792,30 @@ class ChartView(pg.PlotWidget):
         self._tbr_visible = visible
         self._draw_tbr()
 
+    def _tbr_at(self, scene_pos):
+        """Zona TBR (ya cerrada) bajo el ratón, o None."""
+        if not self._tbr_visible:
+            return None
+        vb = self.getPlotItem().getViewBox()
+        if not vb.sceneBoundingRect().contains(scene_pos):
+            return None
+        pt = vb.mapSceneToView(scene_pos)
+        for s in reversed(self._tbr_sessions):
+            if s.complete and s.x0 <= pt.x() <= s.x1 and s.low <= pt.y() <= s.high:
+                return s
+        return None
+
+    def toggle_tbr_sd(self, session) -> None:
+        """Muestra u oculta las desviaciones estándar (±1, ±2, ±3 veces el rango) de un TBR."""
+        key = (session.zone.key, session.day)
+        self._tbr_sd.symmetric_difference_update({key})
+        self._draw_tbr()
+
+    def _tbr_sd_end(self, s) -> float:
+        """Las desviaciones llegan hasta que empieza la siguiente franja de la misma zona (o el borde derecho)."""
+        nxt = [o.x0 for o in self._tbr_sessions if o.zone.key == s.zone.key and o.x0 > s.x1]
+        return min(nxt) if nxt else self._n + 0.5
+
     def _draw_tbr(self) -> None:
         pi = self.getPlotItem()
         for item in self._tbr_items:
@@ -796,6 +823,7 @@ class ChartView(pg.PlotWidget):
         self._tbr_items.clear()
         if not self._tbr_visible or not self._tbr_sessions:
             return
+        self._draw_tbr_sd(pi)
         lines: dict[tuple[str, str], tuple[list, list]] = {}
         for s in self._tbr_sessions:
             fill = QColor(s.zone.color)
@@ -823,6 +851,35 @@ class ChartView(pg.PlotWidget):
             curve.setZValue(-5)
             pi.addItem(curve, ignoreBounds=True)        # no cambian la escala del precio
             self._tbr_items.append(curve)
+
+    def _draw_tbr_sd(self, pi) -> None:
+        for s in self._tbr_sessions:
+            if (s.zone.key, s.day) not in self._tbr_sd or not s.complete:
+                continue
+            rng = s.high - s.low
+            if rng <= 0:
+                continue
+            x0, x1 = s.x1, self._tbr_sd_end(s)
+            color = QColor(s.zone.color)
+            xs, ys = [], []
+            for n in TBR_SD:
+                for sign, price in ((+1, s.high + n * rng), (-1, s.low - n * rng)):
+                    xs += [x0, x1]
+                    ys += [price, price]
+                    label = pg.TextItem(f"{'+' if sign > 0 else '−'}{n} SD", color=color, anchor=(0, 1))
+                    label.setPos(x0, price)             # al final del TBR, encima de la línea
+                    pi.addItem(label, ignoreBounds=True)
+                    self._tbr_items.append(label)
+            curve = pg.PlotCurveItem(x=np.array(xs), y=np.array(ys), connect="pairs",
+                                     pen=pg.mkPen(color, width=1, style=Qt.PenStyle.DashLine))
+            curve.setZValue(-5)
+            pi.addItem(curve, ignoreBounds=True)
+            self._tbr_items.append(curve)
+
+    @property
+    def tbr_sd_count(self) -> int:
+        """TBR con sus desviaciones dibujadas."""
+        return sum(1 for s in self._tbr_sessions if (s.zone.key, s.day) in self._tbr_sd and s.complete and s.high > s.low)
 
     @property
     def tbr_item_count(self) -> int:
@@ -1034,6 +1091,11 @@ class ChartView(pg.PlotWidget):
     def _chart_clicked(self, event) -> None:
         """Pulsar una posición o un setup sin entrada deja su ficha fija; pulsarlo otra vez (o fuera) la quita."""
         hit = self._tip_at(event.scenePos())
+        if hit is None and self._pinned is None:
+            session = self._tbr_at(event.scenePos())
+            if session is not None:              # pulsar dentro de un TBR: muestra / quita sus desviaciones estándar
+                self.toggle_tbr_sd(session)
+                return
         self._pinned = None if hit == self._pinned else hit
         self._update_card()
 
