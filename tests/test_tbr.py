@@ -238,7 +238,24 @@ def test_la_tbr_pre_mkt_va_de_7_a_9_en_azul_claro_en_ventana9_55_y_barrido_nyam(
         own = env.section(f"{profile}_TBR")
         zones = {z.key: z for z in zones_from_settings(env.section("TBR"), own.get_list("ZONES"), own)}
         z = zones["PRE_MKT"]
-        assert (z.name, z.hours, z.color, z.box, z.mid, z.opacity) == ("Pre-Mkt", "07:00-09:00", "#7FD4FF", True, True, 0.07)
+        assert (z.name, z.hours, z.color, z.box, z.mid, z.opacity) == ("Pre-Mkt", "07:00-09:00", "#B3E5FC", True, True, 0.04)
+        assert zones["PRE_NY"].draw is (profile != "VENTANA9_55")                     # el RTH se calcula, pero en Ventana9_55 no se ve
         assert zones["ASIA"].opacity is None                                           # el resto, con la opacidad general
         assert {"ASIA", "LONDON"} <= set(zones) and zones["ASIA"].box and zones["ASIA"].mid
     assert "PRE_MKT" not in {z.key for z in zones_from_settings(env.section("TBR"))}   # el resto de perfiles no cambia
+
+
+def test_una_zona_con_draw_false_se_calcula_pero_no_se_dibuja():
+    from PySide6.QtWidgets import QApplication
+    from tradingbot.ui.chart import ChartView
+    QApplication.instance() or QApplication([])
+    ts, high, low = candles(9, 16)
+    env = EnvConfig({"TBR_ZONES": "PRE_NY, NY_AM", "X_TBR_PRE_NY_DRAW": "false"})
+    zs = zones_from_settings(env.section("TBR"), overrides=env.section("X_TBR"))
+    sessions = compute(ts, high, low, zs, AHEAD, 15, 1)
+    assert {s.zone.key for s in sessions} == {"PRE_NY", "NY_AM"}
+    chart = ChartView()
+    df = pd.DataFrame({"ts": ts, "open": high, "high": high, "low": low, "close": low})
+    chart.set_candles(df)
+    chart.set_tbr(sessions)
+    assert {s.zone.key for s in chart._tbr_sessions} == {"NY_AM"}

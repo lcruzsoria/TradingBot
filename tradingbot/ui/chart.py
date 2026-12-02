@@ -783,7 +783,7 @@ class ChartView(pg.PlotWidget):
     # -- TBR: zonas horarias y sus niveles ---------------------------------------------------------
     def set_tbr(self, sessions: list, opacity: float | None = None, line_opacity: float | None = None) -> None:
         """Zonas TBR calculadas (tradingbot.skills.tbr.zones.Session); solo se ven con show_tbr(True)."""
-        self._tbr_sessions = list(sessions)
+        self._tbr_sessions = [s for s in sessions if getattr(s.zone, "draw", True)]   # <CLAVE>_DRAW=false: calculada, no dibujada
         if opacity is not None:
             self._tbr_opacity = opacity
         if line_opacity is not None:

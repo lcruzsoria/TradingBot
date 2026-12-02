@@ -32,7 +32,7 @@ DEFAULT_ZONES = (        # zonas de trabajo: clave, nombre, horario NY, color
     ("NY_AM", "NY Open", "10:00-12:00", "#00C853"),
 )
 KNOWN_ZONES = DEFAULT_ZONES + (   # definidas pero no activas por defecto (la skill Pattern usa NY_PM como límite de NY Open)
-    ("PRE_MKT", "Pre-Mkt", "07:00-09:00", "#7FD4FF"),
+    ("PRE_MKT", "Pre-Mkt", "07:00-09:00", "#B3E5FC"),
     ("PRE_NY", "RTH", "09:00-10:00", "#9E9E9E"),
     ("NY_PM", "NY-PM", "13:30-16:30", "#A64DFF"),
 )
@@ -51,6 +51,7 @@ class Zone:
     box: bool = True     # dibuja la caja de la zona (False: solo sus niveles High y Low)
     mid: bool = True     # dibuja el 50 % de la zona
     opacity: float | None = None   # opacidad propia del relleno (0-1); None: la general TBR_OPACITY
+    draw: bool = True    # False: la zona se calcula (los setups la usan) pero no se dibuja en el gráfico
 
     @property
     def minutes(self) -> int:
@@ -98,7 +99,7 @@ def zones_from_settings(settings, keys: list[str] | None = None, overrides=None)
 
     `keys`: otras zonas a leer (por su clave) en lugar de las de TBR_ZONES; sirve para consultar el horario de una zona que
     no está activa (por ejemplo NY_PM, que marca el límite de NY Open).
-    `overrides`: ajustes de una estrategia (además de `<CLAVE>_HOURS`, `<CLAVE>_BOX=false` quita la caja de la zona y `<CLAVE>_MID=false` su 50 %)
+    `overrides`: ajustes de una estrategia (además de `<CLAVE>_HOURS`, `<CLAVE>_BOX=false` quita la caja de la zona, `<CLAVE>_MID=false` su 50 % y `<CLAVE>_DRAW=false` no la dibuja)
      (por ejemplo `env.section("CRT_TBR")`) con su propio horario para una zona (`<CLAVE>_HOURS`, p. ej. NY_AM_HOURS):
     esa estrategia usa ese horario y el resto, el de TBR_<CLAVE>_HOURS.
     """
@@ -122,7 +123,7 @@ def zones_from_settings(settings, keys: list[str] | None = None, overrides=None)
             raise ValueError(f"TBR_{key}_OPACITY={opacity:g} debe estar entre 0 y 100 (%).")
         zones.append(Zone(key, settings.get(f"{key}_NAME", name), start, end, color.upper(),
                           own.get_bool(f"{key}_BOX", True), own.get_bool(f"{key}_MID", True),
-                          None if opacity is None else opacity / 100))
+                          None if opacity is None else opacity / 100, own.get_bool(f"{key}_DRAW", True)))
     return zones
 
 
