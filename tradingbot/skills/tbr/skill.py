@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from ...core import Event, Skill, background_of, register_skill
 from ...clock import server_minus_ny
-from .zones import (DEFAULT_DAYS, DEFAULT_LINE_OPACITY, DEFAULT_MAX_TF_MINUTES, DEFAULT_OPACITY, compute,
+from .zones import (DEFAULT_DAYS, DEFAULT_LEVEL_DAYS, DEFAULT_LINE_OPACITY, DEFAULT_MAX_TF_MINUTES, DEFAULT_OPACITY, compute,
                     zones_from_settings)
 from ...timeframes import display_label, minutes
 
@@ -42,6 +42,9 @@ class TbrSkill(Skill):
         keys = own.get_list("ZONES", []) if own is not None else []
         self.zones = zones_from_settings(self.settings, keys or None, own)
         self.days = self.settings.get_int("DAYS", DEFAULT_DAYS)
+        self.level_days = self.settings.get_float("LEVEL_DAYS", DEFAULT_LEVEL_DAYS)
+        if self.level_days <= 0:
+            raise ValueError(f"TBR_LEVEL_DAYS={self.level_days:g} debe ser mayor que 0.")
         self.max_tf = self.settings.get_int("MAX_TF_MINUTES", DEFAULT_MAX_TF_MINUTES)
         opacity = self.settings.get_float("OPACITY", DEFAULT_OPACITY)
         line_opacity = self.settings.get_float("LINE_OPACITY", DEFAULT_LINE_OPACITY)
@@ -78,7 +81,7 @@ class TbrSkill(Skill):
         if available:
             df = p["df"]
             sessions = compute(df["ts"].to_numpy(), df["high"].to_numpy(), df["low"].to_numpy(), self.zones, ahead,
-                               minutes(tf), self.days)
+                               minutes(tf), self.days, self.level_days)
         if not background:
             self.set_caption(f"{len(sessions)} zonas" if available else f"no en {display_label(tf)}")
         self.publish("tbr.updated", {"symbol": p["symbol"], "timeframe": tf, "sessions": sessions,
