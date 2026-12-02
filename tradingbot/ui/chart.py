@@ -59,6 +59,7 @@ BOX_BORDER = {"objetivo": "#26A69A", "be": BE_GRAY}     # borde de la caja de la
 
 
 TBR_SD = (1, 2, 3)          # desviaciones estándar de un TBR: múltiplos de su rango por encima del High y por debajo del Low
+TBR_SD_OPACITY = 0.45       # gris tenue: solo se ven del lado por el que rompió el precio
 
 class _StripePill(pg.TextItem):
     """Base de las etiquetas del gráfico: una barra fina de color (el veredicto de Cortex) en el borde izquierdo."""
@@ -852,34 +853,50 @@ class ChartView(pg.PlotWidget):
             pi.addItem(curve, ignoreBounds=True)        # no cambian la escala del precio
             self._tbr_items.append(curve)
 
+    @staticmethod
+    def _tbr_breaks(s) -> list[tuple[int, float]]:
+        """Lados por los que el precio ya rompió el TBR: (+1 High / -1 Low, vela de la rotura)."""
+        out = []
+        for level in s.levels:
+            if level.taken and level.kind in ("high", "low"):
+                out.append((1 if level.kind == "high" else -1, level.x1))
+        return out
+
     def _draw_tbr_sd(self, pi) -> None:
+        """Desviaciones de los TBR pulsados: solo del lado roto y desde la vela de la rotura, en gris tenue."""
+        color = QColor(theme.MUTED)
+        color.setAlphaF(TBR_SD_OPACITY)
         for s in self._tbr_sessions:
             if (s.zone.key, s.day) not in self._tbr_sd or not s.complete:
                 continue
             rng = s.high - s.low
             if rng <= 0:
                 continue
-            x0, x1 = s.x1, self._tbr_sd_end(s)
-            color = QColor(s.zone.color)
+            end = self._tbr_sd_end(s)
             xs, ys = [], []
-            for n in TBR_SD:
-                for sign, price in ((+1, s.high + n * rng), (-1, s.low - n * rng)):
-                    xs += [x0, x1]
+            for side, x0 in self._tbr_breaks(s):
+                if x0 >= end:
+                    continue
+                for n in TBR_SD:
+                    price = s.high + n * rng if side > 0 else s.low - n * rng
+                    xs += [x0, end]
                     ys += [price, price]
-                    label = pg.TextItem(f"{'+' if sign > 0 else '−'}{n} SD", color=color, anchor=(0, 1))
-                    label.setPos(x0, price)             # al final del TBR, encima de la línea
+                    label = pg.TextItem(f"{'+' if side > 0 else '−'}{n} SD", color=color, anchor=(0, 1))
+                    label.setPos(x0, price)             # desde la vela que rompe, encima de la línea
                     pi.addItem(label, ignoreBounds=True)
                     self._tbr_items.append(label)
-            curve = pg.PlotCurveItem(x=np.array(xs), y=np.array(ys), connect="pairs",
-                                     pen=pg.mkPen(color, width=1, style=Qt.PenStyle.DashLine))
-            curve.setZValue(-5)
-            pi.addItem(curve, ignoreBounds=True)
-            self._tbr_items.append(curve)
+            if xs:
+                curve = pg.PlotCurveItem(x=np.array(xs), y=np.array(ys), connect="pairs",
+                                         pen=pg.mkPen(color, width=1, style=Qt.PenStyle.DashLine))
+                curve.setZValue(-5)
+                pi.addItem(curve, ignoreBounds=True)
+                self._tbr_items.append(curve)
 
     @property
     def tbr_sd_count(self) -> int:
-        """TBR con sus desviaciones dibujadas."""
-        return sum(1 for s in self._tbr_sessions if (s.zone.key, s.day) in self._tbr_sd and s.complete and s.high > s.low)
+        """Lados de TBR con sus desviaciones dibujadas."""
+        return sum(len(self._tbr_breaks(s)) for s in self._tbr_sessions
+                   if (s.zone.key, s.day) in self._tbr_sd and s.complete and s.high > s.low)
 
     @property
     def tbr_item_count(self) -> int:

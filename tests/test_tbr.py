@@ -179,37 +179,43 @@ def test_el_boton_tbr_muestra_y_oculta_las_zonas(tmp_path, monkeypatch):
     assert not win.tbr_btn.isEnabled() and "H1" in win.tbr_btn.toolTip()
 
 
-def test_pulsar_un_tbr_dibuja_sus_desviaciones_estandar():
+def test_pulsar_un_tbr_dibuja_sus_desviaciones_solo_del_lado_roto():
+    from datetime import date
     from PySide6.QtWidgets import QApplication
+    from tradingbot.skills.tbr.zones import Level, Session
     from tradingbot.ui.chart import TBR_SD, ChartView
     QApplication.instance() or QApplication([])
-    ts, high, low = candles(9, 16, highs=[100 + i % 3 for i in range(16)])
+    ts, high, low = candles(9, 40)
     df = pd.DataFrame({"ts": ts, "open": high, "high": high, "low": low, "close": low})
     chart = ChartView()
     chart.resize(800, 500)
     chart.set_candles(df)
-    sessions = [s for s in compute(ts, high, low, zones_from_settings(EnvConfig()), AHEAD, 15, 1) if s.complete]
-    assert sessions
-    chart.set_tbr(sessions, 0.15)
-    s = sessions[0]
+    zone = Zone("london", "London", 120, 300, "#FF0000")
+    def session(day, high_taken, low_taken):
+        return Session(zone, day, -0.5, 9.5, True, 110.0, 100.0, (
+            Level("high", 110.0, 9.5, 20.0 if high_taken else 41.0, high_taken),
+            Level("low", 100.0, 9.5, 25.0 if low_taken else 41.0, low_taken),
+            Level("mid", 105.0, 9.5, 12.0, True)))
+    inside_only = session(date(2026, 10, 6), False, False)
+    chart.set_tbr([inside_only], 0.15)
     vb = chart.getPlotItem().getViewBox()
-    vb.setRange(xRange=(s.x0 - 2, s.x1 + 10), yRange=(s.low - 4 * (s.high - s.low), s.high + 4 * (s.high - s.low)), padding=0)
-    inside = vb.mapViewToScene(pg_point((s.x0 + s.x1) / 2, (s.high + s.low) / 2))
+    vb.setRange(xRange=(-2, 40), yRange=(60, 150), padding=0)
+    from PySide6.QtCore import QPointF
+    inside = vb.mapViewToScene(QPointF(4.5, 105.0))
     assert chart._tbr_at(inside) is None                     # con las zonas ocultas no se pulsa nada
     chart.show_tbr(True)
     base = chart.tbr_item_count
-    assert chart._tbr_at(inside) == s
-    chart.toggle_tbr_sd(s)
+    assert chart._tbr_at(inside) == inside_only
+    chart.toggle_tbr_sd(inside_only)
+    assert chart.tbr_sd_count == 0 and chart.tbr_item_count == base   # el precio sigue dentro: sin líneas
+    broke_up = session(date(2026, 10, 6), True, False)
+    chart.set_tbr([broke_up])                                 # se recalcula: el TBR pulsado sigue marcado
     assert chart.tbr_sd_count == 1
-    assert chart.tbr_item_count == base + 1 + 2 * len(TBR_SD)   # una curva y una etiqueta por nivel
-    labels = {it.toPlainText() for it in chart._tbr_items if hasattr(it, "toPlainText")}
-    assert {"+1 SD", "+2 SD", "+3 SD", "−1 SD", "−2 SD", "−3 SD"} <= labels
-    chart.set_tbr(sessions)                                   # se recalculan: el TBR pulsado sigue marcado
-    assert chart.tbr_sd_count == 1
-    chart.toggle_tbr_sd(s)
+    assert chart.tbr_item_count == base + 1 + len(TBR_SD)     # una curva y una etiqueta por nivel, solo arriba
+    labels = {it.toPlainText(): it.pos() for it in chart._tbr_items if hasattr(it, "toPlainText")}
+    assert set(labels) == {"+1 SD", "+2 SD", "+3 SD"}
+    assert labels["+2 SD"].y() == 130.0 and labels["+2 SD"].x() == 20.0   # desde la vela que rompe
+    chart.set_tbr([session(date(2026, 10, 6), True, True)])
+    assert chart.tbr_sd_count == 2
+    chart.toggle_tbr_sd(broke_up)
     assert chart.tbr_sd_count == 0 and chart.tbr_item_count == base
-
-
-def pg_point(x, y):
-    from PySide6.QtCore import QPointF
-    return QPointF(x, y)
