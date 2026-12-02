@@ -214,7 +214,7 @@ def test_pulsar_un_tbr_dibuja_sus_desviaciones_solo_del_lado_roto():
     assert chart.tbr_item_count == base + 1 + len(TBR_SD)     # una curva y una etiqueta por nivel, solo arriba
     labels = {it.toPlainText(): it.pos() for it in chart._tbr_items if hasattr(it, "toPlainText")}
     assert set(labels) == {"+1 SD", "+2 SD", "+3 SD"}
-    assert labels["+2 SD"].y() == 112.5 and labels["+2 SD"].x() == 20.0   # High + 2/8 del rango   # desde la vela que rompe
+    assert labels["+2 SD"].y() == 112.5 and labels["+2 SD"].x() == 9.5    # High + 2/8 del rango, desde el final del TBR   # desde la vela que rompe
     chart.set_tbr([session(date(2026, 10, 6), True, True)])  # luego toma también el Low: siguen solo las de arriba
     assert chart.tbr_sd_count == 1
     assert {it.toPlainText() for it in chart._tbr_items if hasattr(it, "toPlainText")} == {"+1 SD", "+2 SD", "+3 SD"}
@@ -238,6 +238,7 @@ def test_la_tbr_pre_mkt_va_de_7_a_9_en_azul_claro_en_ventana9_55_y_barrido_nyam(
         own = env.section(f"{profile}_TBR")
         zones = {z.key: z for z in zones_from_settings(env.section("TBR"), own.get_list("ZONES"), own)}
         z = zones["PRE_MKT"]
-        assert (z.name, z.hours, z.color, z.box, z.mid) == ("Pre-Mkt", "07:00-09:00", "#4FC3F7", True, True)
+        assert (z.name, z.hours, z.color, z.box, z.mid, z.opacity) == ("Pre-Mkt", "07:00-09:00", "#7FD4FF", True, True, 0.07)
+        assert zones["ASIA"].opacity is None                                           # el resto, con la opacidad general
         assert {"ASIA", "LONDON"} <= set(zones) and zones["ASIA"].box and zones["ASIA"].mid
     assert "PRE_MKT" not in {z.key for z in zones_from_settings(env.section("TBR"))}   # el resto de perfiles no cambia

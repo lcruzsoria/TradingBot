@@ -32,7 +32,7 @@ DEFAULT_ZONES = (        # zonas de trabajo: clave, nombre, horario NY, color
     ("NY_AM", "NY Open", "10:00-12:00", "#00C853"),
 )
 KNOWN_ZONES = DEFAULT_ZONES + (   # definidas pero no activas por defecto (la skill Pattern usa NY_PM como límite de NY Open)
-    ("PRE_MKT", "Pre-Mkt", "07:00-09:00", "#4FC3F7"),
+    ("PRE_MKT", "Pre-Mkt", "07:00-09:00", "#7FD4FF"),
     ("PRE_NY", "RTH", "09:00-10:00", "#9E9E9E"),
     ("NY_PM", "NY-PM", "13:30-16:30", "#A64DFF"),
 )
@@ -50,6 +50,7 @@ class Zone:
     color: str           # #RRGGBB
     box: bool = True     # dibuja la caja de la zona (False: solo sus niveles High y Low)
     mid: bool = True     # dibuja el 50 % de la zona
+    opacity: float | None = None   # opacidad propia del relleno (0-1); None: la general TBR_OPACITY
 
     @property
     def minutes(self) -> int:
@@ -116,8 +117,12 @@ def zones_from_settings(settings, keys: list[str] | None = None, overrides=None)
             raise ValueError(f"TBR_{key}_COLOR={color!r}: usa un color #RRGGBB.")
         start, end = parse_hours(hours, f"{key}_HOURS")
         own = overrides if overrides is not None else settings
+        opacity = settings.get_float(f"{key}_OPACITY")
+        if opacity is not None and not 0 <= opacity <= 100:
+            raise ValueError(f"TBR_{key}_OPACITY={opacity:g} debe estar entre 0 y 100 (%).")
         zones.append(Zone(key, settings.get(f"{key}_NAME", name), start, end, color.upper(),
-                          own.get_bool(f"{key}_BOX", True), own.get_bool(f"{key}_MID", True)))
+                          own.get_bool(f"{key}_BOX", True), own.get_bool(f"{key}_MID", True),
+                          None if opacity is None else opacity / 100))
     return zones
 
 

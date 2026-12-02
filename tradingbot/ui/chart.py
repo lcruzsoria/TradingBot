@@ -829,7 +829,7 @@ class ChartView(pg.PlotWidget):
         lines: dict[tuple[str, str], tuple[list, list]] = {}
         for s in self._tbr_sessions:
             fill = QColor(s.zone.color)
-            fill.setAlphaF(self._tbr_opacity)
+            fill.setAlphaF(self._tbr_opacity if s.zone.opacity is None else s.zone.opacity)   # una zona puede tener su propia opacidad
             # caja de la zona: de su inicio a su final y de su Low a su High
             if s.zone.box:
                 box = QGraphicsRectItem(QRectF(s.x0, s.low, s.x1 - s.x0, max(s.high - s.low, 1e-9)))
@@ -863,7 +863,7 @@ class ChartView(pg.PlotWidget):
         return [min(out, key=lambda b: b[1])] if out else []
 
     def _draw_tbr_sd(self, pi) -> None:
-        """Desviaciones de los TBR pulsados: solo del lado que rompe primero y desde la vela de la rotura, en gris tenue."""
+        """Desviaciones de los TBR pulsados: solo del lado que rompe primero, desde el final del TBR, en gris tenue."""
         color = QColor(theme.MUTED)
         color.setAlphaF(TBR_SD_OPACITY)
         for s in self._tbr_sessions:
@@ -874,16 +874,15 @@ class ChartView(pg.PlotWidget):
                 continue
             end = self._tbr_sd_end(s)
             xs, ys = [], []
-            for side, x0 in self._tbr_breaks(s):
-                if x0 >= end:
-                    continue
+            x0 = s.x1                                   # desde el final del TBR (solo una vez que el precio ha roto ese lado)
+            for side, _broke_at in self._tbr_breaks(s):
                 for n in TBR_SD:
                     step = n * TBR_SD_STEP * rng
                     price = s.high + step if side > 0 else s.low - step
                     xs += [x0, end]
                     ys += [price, price]
                     label = pg.TextItem(f"{'+' if side > 0 else '−'}{n} SD", color=color, anchor=(0, 1))
-                    label.setPos(x0, price)             # desde la vela que rompe, encima de la línea
+                    label.setPos(x0, price)             # al final del TBR, encima de la línea
                     pi.addItem(label, ignoreBounds=True)
                     self._tbr_items.append(label)
             if xs:
