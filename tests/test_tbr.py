@@ -215,7 +215,8 @@ def test_pulsar_un_tbr_dibuja_sus_desviaciones_solo_del_lado_roto():
     labels = {it.toPlainText(): it.pos() for it in chart._tbr_items if hasattr(it, "toPlainText")}
     assert set(labels) == {"+1 SD", "+2 SD", "+3 SD"}
     assert labels["+2 SD"].y() == 130.0 and labels["+2 SD"].x() == 20.0   # desde la vela que rompe
-    chart.set_tbr([session(date(2026, 10, 6), True, True)])
-    assert chart.tbr_sd_count == 2
+    chart.set_tbr([session(date(2026, 10, 6), True, True)])  # luego toma también el Low: siguen solo las de arriba
+    assert chart.tbr_sd_count == 1
+    assert {it.toPlainText() for it in chart._tbr_items if hasattr(it, "toPlainText")} == {"+1 SD", "+2 SD", "+3 SD"}
     chart.toggle_tbr_sd(broke_up)
     assert chart.tbr_sd_count == 0 and chart.tbr_item_count == base

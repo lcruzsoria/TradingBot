@@ -855,15 +855,14 @@ class ChartView(pg.PlotWidget):
 
     @staticmethod
     def _tbr_breaks(s) -> list[tuple[int, float]]:
-        """Lados por los que el precio ya rompió el TBR: (+1 High / -1 Low, vela de la rotura)."""
-        out = []
-        for level in s.levels:
-            if level.taken and level.kind in ("high", "low"):
-                out.append((1 if level.kind == "high" else -1, level.x1))
-        return out
+        """Lado por el que el precio rompió primero el TBR: [(+1 High / -1 Low, vela de la rotura)], o [] si sigue dentro.
+        Lo que pase luego con el otro lado no cuenta."""
+        out = [(1 if level.kind == "high" else -1, level.x1) for level in s.levels
+               if level.taken and level.kind in ("high", "low")]
+        return [min(out, key=lambda b: b[1])] if out else []
 
     def _draw_tbr_sd(self, pi) -> None:
-        """Desviaciones de los TBR pulsados: solo del lado roto y desde la vela de la rotura, en gris tenue."""
+        """Desviaciones de los TBR pulsados: solo del lado que rompe primero y desde la vela de la rotura, en gris tenue."""
         color = QColor(theme.MUTED)
         color.setAlphaF(TBR_SD_OPACITY)
         for s in self._tbr_sessions:
