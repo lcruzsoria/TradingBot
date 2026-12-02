@@ -7,6 +7,8 @@ que termina: el que empieza el martes a las 17:00 es el MIÉRCOLES.
 - TDO (True Day Open): apertura de la primera vela del día de trading.
 - Midnight: apertura de la primera vela desde las 00:00 de Nueva York de ese día.
 - PDH / PDL: máximo y mínimo del día de trading anterior.
+- LWH / LWL: objetivos del día según la fórmula de Larry Williams con el máximo (H), el mínimo (L) y el cierre (C) del
+  día anterior: X = (H + L + C) / 3, máximo previsto LWH = 2X - L y mínimo previsto LWL = 2X - H.
 Cada nivel se dibuja desde su vela hasta el final de su día; los del día en curso, un poco más allá de la última vela.
 Un separador vertical marca el inicio de cada día, y el nombre del día va centrado entre su separador y el siguiente.
 """
@@ -26,7 +28,7 @@ WEEKDAYS = ("LUNES", "MARTES", "MIÉRCOLES", "JUEVES", "VIERNES", "SÁBADO", "DO
 DEFAULT_DAYS = 10
 DEFAULT_MAX_TF_MINUTES = 720          # hasta H12: con velas diarias "el día" es una sola vela
 DEFAULT_COLORS = {"TDO": "#787B86", "MIDNIGHT": "#FF9800", "PDHL": "#2962FF", "SEPARATOR": "#787B86", "SMA": "#00ACC1",
-                  "VWAP": "#E040FB", "NDOG": "#00BFA5", "NWOG": "#F06292"}
+                  "VWAP": "#E040FB", "NDOG": "#00BFA5", "NWOG": "#F06292", "LW": "#FFB300"}
 DEFAULT_SMA_PERIOD = 30                # velas del timeframe que se está viendo
 SMA_STYLES = ("normal", "discontinuo", "punteado")
 SMA_SHOWS = ("sma", "vwap", "ambos")   # qué dibuja el botón SMA: la media, el VWAP o los dos
@@ -41,7 +43,7 @@ TIME = re.compile(r"^\s*(\d{1,2}):(\d{2})\s*$")
 
 @dataclass(frozen=True)
 class Line:
-    kind: str            # "tdo", "midnight", "pdh" o "pdl"
+    kind: str            # "tdo", "midnight", "pdh", "pdl", "lwh" o "lwl"
     price: float
     x0: float            # índice de vela donde empieza...
     x1: float            # ...y donde acaba (final del día, o borde derecho en el día en curso)
@@ -91,14 +93,21 @@ def days(ts, server_ahead: int, start_minutes: int) -> list[Day]:
             for i0, i1 in zip(starts, ends)]
 
 
+def larry_williams(high: float, low: float, close: float) -> tuple[float, float]:
+    """Máximo y mínimo previstos para el día siguiente: X = (H + L + C) / 3; máximo 2X - L, mínimo 2X - H."""
+    x = (high + low + close) / 3
+    return 2 * x - low, 2 * x - high
+
+
 def compute(ts, open_, high, low, server_ahead: int, start_minutes: int,
-            days_back: int = DEFAULT_DAYS) -> list[Line]:
-    """Líneas de los últimos `days_back` días de trading con velas."""
+            days_back: int = DEFAULT_DAYS, close=None) -> list[Line]:
+    """Líneas de los últimos `days_back` días de trading con velas (LWH / LWL solo si se pasan los cierres)."""
     n = len(ts)
     if n == 0 or days_back <= 0:
         return []
     ts = np.asarray(ts, dtype=np.int64)
     open_, high, low = (np.asarray(a, dtype=float) for a in (open_, high, low))
+    close = None if close is None else np.asarray(close, dtype=float)
     day_of = trading_day(ts, server_ahead, start_minutes)
     starts = np.r_[0, np.flatnonzero(np.diff(day_of)) + 1]
     ends = np.r_[starts[1:], n]
@@ -117,6 +126,10 @@ def compute(ts, open_, high, low, server_ahead: int, start_minutes: int,
             p0, p1 = int(starts[k - 1]), i0
             out.append(Line("pdh", float(high[p0:p1].max()), x0, x1))
             out.append(Line("pdl", float(low[p0:p1].min()), x0, x1))
+            if close is not None:
+                lwh, lwl = larry_williams(float(high[p0:p1].max()), float(low[p0:p1].min()), float(close[p1 - 1]))
+                out.append(Line("lwh", lwh, x0, x1))
+                out.append(Line("lwl", lwl, x0, x1))
     return out
 
 

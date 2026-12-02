@@ -22,12 +22,13 @@ MAX_CANDLES_DRAWN = 2500   # por encima de esto se dibuja una línea de cierres
 GAP_FILL_ALPHA = 0.14     # relleno de los huecos NDOG / NWOG: muy suave, el precio se lee por encima
 NO_GO_OPACITY = 0.5        # fibos y posiciones de las entradas que Cortex no opera (NO GO)
 NO_GO_PILL_OPACITY = 0.7   # su etiqueta, algo menos difuminada para que se lea
-LEVEL_LABELS = {"tdo": "TDO", "midnight": "Midnight", "pdh": "PDH", "pdl": "PDL", "ndog": "NDOG", "nwog": "NWOG"}   # los huecos llevan el texto una vez (en el borde alto); el otro borde y el 50 % no
+LEVEL_LABELS = {"tdo": "TDO", "midnight": "Midnight", "pdh": "PDH", "pdl": "PDL", "ndog": "NDOG", "nwog": "NWOG", "lwh": "LWH", "lwl": "LWL"}   # los huecos llevan el texto una vez (en el borde alto); el otro borde y el 50 % no
 LEVEL_GROUP = {"tdo": "tdo", "midnight": "midnight", "pdh": "pdhl", "pdl": "pdhl", "ndog": "ndog", "ndoglo": "ndog", "ndog50": "ndog",
-               "nwog": "nwog", "nwoglo": "nwog", "nwog50": "nwog"}   # botón que muestra cada nivel
+               "nwog": "nwog", "nwoglo": "nwog", "nwog50": "nwog", "lwh": "lw", "lwl": "lw"}   # botón que muestra cada nivel
 LEVEL_STYLE = {"tdo": Qt.PenStyle.DashLine, "midnight": Qt.PenStyle.DotLine,
                "pdh": Qt.PenStyle.DashLine, "pdl": Qt.PenStyle.DashLine, "ndog": Qt.PenStyle.DotLine, "ndoglo": Qt.PenStyle.DotLine, "ndog50": Qt.PenStyle.DashLine,
-               "nwog": Qt.PenStyle.DotLine, "nwoglo": Qt.PenStyle.DotLine, "nwog50": Qt.PenStyle.DashLine}
+               "nwog": Qt.PenStyle.DotLine, "nwoglo": Qt.PenStyle.DotLine, "nwog50": Qt.PenStyle.DashLine,
+               "lwh": Qt.PenStyle.DashDotLine, "lwl": Qt.PenStyle.DashDotLine}
 
 
 def _alpha(color: str, alpha: int) -> QColor:

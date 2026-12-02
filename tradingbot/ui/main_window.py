@@ -328,7 +328,9 @@ class MainWindow(QMainWindow):
                 ("midnight", "Midnight", "Precio de apertura a las 00:00 de Nueva York", "SHOW_MIDNIGHT"),
                 ("pdhl", "PDH/PDL", "Máximo y mínimo del día anterior (Previous Day High / Low)", "SHOW_PDHL"),
                 ("ndog", "NDOG", "Hueco de apertura diario (cierre de las 17:00 frente a la reapertura) con su 50 %", "SHOW_NDOG"),
-                ("nwog", "NWOG", "Hueco de apertura semanal (cierre del viernes frente a la apertura del domingo) con su 50 %", "SHOW_NWOG")):
+                ("nwog", "NWOG", "Hueco de apertura semanal (cierre del viernes frente a la apertura del domingo) con su 50 %", "SHOW_NWOG"),
+                ("lw", "LW", "Objetivos del día según Larry Williams con el máximo, mínimo y cierre del día anterior: "
+                             "X = (H + L + C) / 3, LWH = 2X - L, LWL = 2X - H", "SHOW_LW")):
             btn = QPushButton(text)
             btn.setProperty("chip", "true")
             btn.setCheckable(True)
@@ -493,8 +495,8 @@ class MainWindow(QMainWindow):
             grid.addWidget(sma_cell, 0, 3)                   # y la SMA pasa al hueco de Fibo, que este perfil no usa
         else:
             grid.addWidget(sma_cell, 0, 0)               # a la izquierda de TDO (así el panel no crece en altura)
-        gap_btns = [self.level_btns[g] for g in ("ndog", "nwog") if g in self.level_btns]
-        if gap_btns:                                         # NDOG y NWOG (en todos los perfiles): en columna, a la izquierda de SMA y Sesgo
+        gap_btns = [self.level_btns[g] for g in ("ndog", "nwog", "lw") if g in self.level_btns]
+        if gap_btns:                                         # NDOG, NWOG y LW (en todos los perfiles): en columna, a la izquierda de SMA y Sesgo
             gaps_col = QVBoxLayout()
             gaps_col.setSpacing(6)
             for btn in gap_btns:
@@ -1443,7 +1445,7 @@ class MainWindow(QMainWindow):
             today[line.kind] = line.price
         start = p["day_start"]
         kind = "índice USA" if p.get("us_index") else "resto de mercados"
-        names = {"tdo": "TDO", "midnight": "Midnight", "pdh": "PDH", "pdl": "PDL"}
+        names = {"tdo": "TDO", "midnight": "Midnight", "pdh": "PDH", "pdl": "PDL", "lwh": "LWH", "lwl": "LWL"}
         levels = ", ".join(f"{names[k]} {fmt_price(v)}" for k, v in today.items() if k in names)
         self.log_once("levels", (p["symbol"], p["timeframe"], start, tuple(sorted(today.items()))),
                       f"levels: día de trading desde las {start // 60:02d}:{start % 60:02d} NY ({kind}) - "

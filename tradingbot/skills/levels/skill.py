@@ -22,7 +22,8 @@ GAP_NO_MID = ("enigma369",)                         # perfiles que no dibujan el
 class LevelsSkill(Skill):
     title = "Levels"
     description = ("Calcula los niveles de cada día de trading: TDO (True Day Open), Midnight (00:00 de Nueva York) y "
-                   "PDH / PDL (máximo y mínimo del día anterior), y dónde empieza cada día: a las 18:00 de NY en los "
+                   "PDH / PDL (máximo y mínimo del día anterior), los objetivos de Larry Williams (LWH / LWL, con el "
+                   "máximo, mínimo y cierre del día anterior) y dónde empieza cada día: a las 18:00 de NY en los "
                    "índices americanos y a las 17:00 en el resto.")
     subscribes = ("candles.loaded", "clock.offset", "levels.sma")
     publishes = ("levels.updated", "market.closed", "market.day")
@@ -127,7 +128,7 @@ class LevelsSkill(Skill):
         if available:
             ts = df["ts"].to_numpy()
             lines = compute(ts, df["open"].to_numpy(), df["high"].to_numpy(), df["low"].to_numpy(), ahead, start,
-                            self.days)
+                            self.days, close=df["close"].to_numpy())
             day_list = days(ts, ahead, start) if self.separators else []
             # NDOG / NWOG en todos los perfiles (se ven con sus botones); el 50 % no se dibuja en los de GAP_NO_MID
             lines += gap_lines(ts, df["open"].to_numpy(), df["close"].to_numpy(), ahead, Line, mid=self.strategy not in GAP_NO_MID)
