@@ -58,7 +58,8 @@ RESULT_TEXT = {"TP": "#2ECC71", "Setup OK sin Entrada": "#FFA726", "SL grande": 
 BOX_BORDER = {"objetivo": "#26A69A", "be": BE_GRAY}     # borde de la caja de la posición: verde si fue TP, gris si fue BE
 
 
-TBR_SD = (1, 2, 3)          # desviaciones estándar de un TBR: múltiplos de su rango por encima del High y por debajo del Low
+TBR_SD = (1, 2, 3)          # desviaciones estándar de un TBR: por encima del High y por debajo del Low...
+TBR_SD_STEP = 0.125        # ...cada una a 1/8 (12,5 %) del rango del TBR (como el «NY Premarket Range» de referencia)
 TBR_SD_OPACITY = 0.45       # gris tenue: solo se ven del lado por el que rompió el precio
 
 class _StripePill(pg.TextItem):
@@ -807,7 +808,7 @@ class ChartView(pg.PlotWidget):
         return None
 
     def toggle_tbr_sd(self, session) -> None:
-        """Muestra u oculta las desviaciones estándar (±1, ±2, ±3 veces el rango) de un TBR."""
+        """Muestra u oculta las desviaciones estándar (±1, ±2, ±3 pasos de 1/8 del rango) de un TBR."""
         key = (session.zone.key, session.day)
         self._tbr_sd.symmetric_difference_update({key})
         self._draw_tbr()
@@ -877,7 +878,8 @@ class ChartView(pg.PlotWidget):
                 if x0 >= end:
                     continue
                 for n in TBR_SD:
-                    price = s.high + n * rng if side > 0 else s.low - n * rng
+                    step = n * TBR_SD_STEP * rng
+                    price = s.high + step if side > 0 else s.low - step
                     xs += [x0, end]
                     ys += [price, price]
                     label = pg.TextItem(f"{'+' if side > 0 else '−'}{n} SD", color=color, anchor=(0, 1))
