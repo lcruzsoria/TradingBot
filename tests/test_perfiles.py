@@ -1007,3 +1007,30 @@ def test_perfil_crt_c3_vela_semanal():
     assert STRATEGY_TIMEFRAMES["crt_c3"] == "4h"
     from tradingbot import envconfig
     assert "XAGUSD" in envconfig.load(envconfig.ENV_FILE).section("CRT_C3").get_list("SYMBOLS", [])
+
+
+def test_el_ndog_del_jueves_se_corta_en_el_cierre_del_viernes_y_los_huecos_no_dibujan_su_50():
+    from tradingbot.skills.levels.daylevels import Line
+    from tradingbot.skills._comun.gaps import gap_lines
+    H, D = 3600, 86400
+    thu = 7 * D                                                    # 8-ene-1970, jueves (hora de NY = servidor)
+    ts = np.array([thu + 16 * H + 45 * 60, thu + 17 * H, thu + D + 10 * H, thu + D + 16 * H + 45 * 60,   # jue 16:45, 17:00, vie 10:00, 16:45
+                   thu + 3 * D + 18 * H, thu + 3 * D + 19 * H])                                           # dom 18:00 (NWOG), 19:00
+    open_ = np.array([100.0, 104.0, 104.5, 105.0, 110.0, 110.5])
+    close = np.array([102.0, 104.5, 105.0, 106.0, 110.5, 111.0])
+    lines = gap_lines(ts, open_, close, 0, Line, mid=False)
+    assert {l.kind for l in lines} == {"ndog", "ndoglo", "nwog", "nwoglo"}                 # sin 50 %
+    ndog = [l for l in lines if l.kind == "ndog"][0]
+    assert (ndog.x0, ndog.x1) == (0.5, 3.5)                                                # hasta el final de la última vela del viernes
+    nwog = [l for l in lines if l.kind == "nwog"][0]
+    assert nwog.x0 == 3.5 and nwog.x1 > len(ts) - 1                                        # el NWOG sigue hasta el borde
+
+
+def test_un_cierre_temprano_de_festivo_tambien_forma_el_ndog_del_dia_siguiente():
+    """Thanksgiving: el jueves cierra a las 12:55 y reabre a las 18:00 (5 h de pausa); ese hueco es el NDOG del viernes."""
+    from tradingbot.skills._comun.gaps import gap_list
+    H, D = 3600, 86400
+    thu = 7 * D
+    ts = np.array([thu + 12 * H + 55 * 60, thu + 18 * H, thu + D + 13 * H, thu + 3 * D + 18 * H])
+    open_, close = np.array([100.0, 104.0, 104.5, 110.0]), np.array([102.0, 104.5, 105.0, 110.5])
+    assert [g.kind for g in gap_list(ts, open_, close, 0)] == ["NDOG", "NWOG"]

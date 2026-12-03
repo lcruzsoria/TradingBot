@@ -110,7 +110,8 @@ def test_la_skill_usa_la_hora_de_inicio_de_cada_activo():
     _, events = run_skill("LEVELS_PDHL_COLOR=#00ff00\n")
     p = events[-1].payload
     assert p["available"] and p["day_start"] == FOREX and len(p["days"]) == 3 and p["colors"]["pdhl"] == "#00FF00"
-    assert {line.kind for line in p["lines"]} - {"ndog", "ndog50", "ndoglo", "nwog", "nwog50", "nwoglo"} == {"tdo", "midnight", "pdh", "pdl", "lwh", "lwl"}
+    kinds = {line.kind for line in p["lines"]}
+    assert kinds - {"ndog", "ndoglo", "nwog", "nwoglo"} == {"tdo", "midnight", "pdh", "pdl", "lwh", "lwl"} and not kinds & {"ndog50", "nwog50"}   # sin el 50 % de los huecos
     _, events = run_skill("", symbol="NAS100.r")
     assert events[-1].payload["day_start"] == INDEX and len(events[-1].payload["days"]) == 4
     _, events = run_skill("LEVELS_US_INDICES=GER40\nLEVELS_INDEX_DAY_START=19:30\n", symbol="ger40.r")

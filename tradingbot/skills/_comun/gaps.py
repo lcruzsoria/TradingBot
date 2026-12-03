@@ -14,7 +14,7 @@ import numpy as np
 
 DAY = 86400
 DEFAULT_HOUR = 17 * 60             # minutos desde medianoche de NY: cierre diario
-BREAK_MAX = 3 * 3600               # una pausa de más de esto entre dos velas no es la diaria: es el fin de semana (o un festivo)
+BREAK_MAX = 24 * 3600 - 1          # pausa máxima del cierre diario: también cuenta la de un festivo con cierre temprano (Thanksgiving: 13:00 → 18:00)
 WEEKEND_MIN = 24 * 3600
 
 
@@ -71,8 +71,9 @@ def opening_gaps(ts, open_, close, before_ts: int, ahead: int, hour: int = DEFAU
 def gap_lines(ts, open_, close, ahead: int, line_cls, hour: int = DEFAULT_HOUR, extend: float = 8.0, mid: bool = True) -> list:
     """Líneas del gráfico de cada hueco: su borde alto (`ndog` / `nwog`, el único con texto), el bajo (`ndoglo` / `nwoglo`) y su 50 % (`ndog50` / `nwog50`).
 
-    Cada hueco se dibuja desde su apertura hasta el siguiente de su tipo (el último, hasta el borde derecho). `line_cls`: la clase `Line` del gráfico.
-    `mid=False` omite la línea del 50 %.
+    Cada NWOG se dibuja desde su apertura hasta el siguiente NWOG; cada NDOG, hasta el siguiente hueco de cualquier tipo: el del jueves
+    se corta en el cierre de la sesión del viernes y no pasa a la semana siguiente. El último, hasta el borde derecho. `line_cls`: la
+    clase `Line` del gráfico. `mid=False` omite la línea del 50 %.
     """
     ts = np.asarray(ts)
     gaps = gap_list(ts, np.asarray(open_), np.asarray(close), ahead, hour)
@@ -82,7 +83,10 @@ def gap_lines(ts, open_, close, ahead: int, line_cls, hour: int = DEFAULT_HOUR, 
         own = [g for g in gaps if g.kind == kind]
         for k, gap in enumerate(own):
             x0 = float(np.searchsorted(ts, gap.open_ts, "left")) - 0.5
-            x1 = float(np.searchsorted(ts, own[k + 1].open_ts, "left")) - 0.5 if k + 1 < len(own) else last_x
+            nxt = own[k + 1] if k + 1 < len(own) else None
+            if kind == "NDOG":                                # hasta el siguiente hueco, también el del fin de semana
+                nxt = next((g for g in gaps if g.open_ts > gap.open_ts), None)
+            x1 = float(np.searchsorted(ts, nxt.close_ts, "left")) + 0.5 if nxt is not None else last_x   # al final de la última vela antes de él
             tag = kind.lower()
             out += [line_cls(tag, gap.high, x0, x1), line_cls(tag + "lo", gap.low, x0, x1)]
             if mid:
