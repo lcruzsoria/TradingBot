@@ -135,6 +135,7 @@ def test_los_botones_muestran_cada_nivel(tmp_path, monkeypatch):
     env = EnvConfig(parse("LEVELS_SHOW_PDHL=true\n"))
     win = MainWindow(bus, SkillManager(bus, Services(None, None, cfg, env), [{"type": "levels"}]), cfg, "t")
     assert [b.text() for b in win.level_btns.values()] == ["TDO", "Midnight", "PDH/PDL", "NDOG", "NWOG", "LW"]
+    assert win.level_btns["lw"].isHidden() and not win.level_btns["lw"].isChecked()      # Larry Williams: oculto de momento
     assert win.level_btns["pdhl"].isChecked() and not win.level_btns["tdo"].isChecked()   # LEVELS_SHOW_PDHL
     ts, o, h, l = hourly(3)
     df = pd.DataFrame({"ts": ts, "open": o, "high": h, "low": l, "close": o, "time": pd.to_datetime(ts, unit="s")})

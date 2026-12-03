@@ -499,8 +499,12 @@ class MainWindow(QMainWindow):
             grid.addWidget(sma_cell, 0, 3)                   # y la SMA pasa al hueco de Fibo, que este perfil no usa
         else:
             grid.addWidget(sma_cell, 0, 0)               # a la izquierda de TDO (así el panel no crece en altura)
-        gap_btns = [self.level_btns[g] for g in ("ndog", "nwog", "lw") if g in self.level_btns]
-        if gap_btns:                                         # NDOG, NWOG y LW (en todos los perfiles): en columna, a la izquierda de SMA y Sesgo
+        lw = self.level_btns["lw"]                           # Larry Williams: oculto de momento (sin botón no se dibuja)
+        lw.setChecked(False)
+        lw.setParent(None)
+        lw.hide()
+        gap_btns = [self.level_btns[g] for g in ("ndog", "nwog")]
+        if gap_btns:                                         # NDOG y NWOG (en todos los perfiles): en columna, a la izquierda de SMA y Sesgo
             gaps_col = QVBoxLayout()
             gaps_col.setSpacing(6)
             for btn in gap_btns:
