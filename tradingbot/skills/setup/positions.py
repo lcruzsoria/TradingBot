@@ -37,6 +37,10 @@ def resolve(order, ts, high, low, close, be_r: float | None = None, bar_seconds:
     de una vela, sin esperar a su cierre), el stop pasa al precio de entrada desde la vela siguiente; si después lo toca, la
     operación cierra a 0 R («breakeven»). `bar_seconds` es la duración de las velas (para detectar huecos de mercado cerrado).
 
+    Objetivo dinámico (`target_desde`, `target_hasta`, `target_sd` de la orden, horas del servidor): mientras el rango [desde, hasta) se forma
+    no hay objetivo (solo stop, stop asegurado y cierre por tiempo); desde la primera vela a partir de `hasta`, el objetivo es el High del rango
+    más `target_sd` veces su altura en un largo (el Low menos, en un corto), o la entrada más/menos eso si `target_base="entrada"`.
+
     Si el mercado cierra (más de MARKET_CLOSED_SECONDS sin velas, o sin velas hasta `now`, la hora del servidor) la posición
     se cierra al precio de cierre de la última vela antes del cierre del mercado («tiempo»).
     """
@@ -53,6 +57,20 @@ def resolve(order, ts, high, low, close, be_r: float | None = None, bar_seconds:
     be_stop = getattr(order, "be_stop", None)         # adónde pasa el stop en ese momento (Continuación del RTH: +1,5 R); None: a la entrada
     moved = entry if be_stop is None else float(be_stop)
     moved_result = "breakeven" if moved == entry else "asegurado"
+    rango = (getattr(order, "target_desde", None), getattr(order, "target_hasta", None), getattr(order, "target_sd", None))
+    dinamico = None not in rango                       # objetivo a ±SD de un rango que aún se forma (Continuación del RTH: NY Open 10-12)
+    if dinamico:
+        target = None                                  # sin objetivo hasta que el rango está cerrado
+
+    def objetivo_del_rango(hasta_i: int) -> float | None:
+        """+SD del rango [desde, hasta) del lado de la operación: desde su High (largo) o su Low (corto), o desde la entrada."""
+        lo_i, hi_i = int(np.searchsorted(ts, rango[0], "left")), hasta_i
+        if hi_i <= lo_i:
+            return None
+        hi, lo = float(np.max(np.asarray(high)[lo_i:hi_i])), float(np.min(np.asarray(low)[lo_i:hi_i]))
+        paso = float(rango[2]) * (hi - lo)
+        base = entry if getattr(order, "target_base", "") == "entrada" else (hi if long else lo)
+        return base + sign * paso
 
     def done(result: str, price: float, i: int) -> Closed:
         move = sign * (price - entry)
@@ -74,9 +92,11 @@ def resolve(order, ts, high, low, close, be_r: float | None = None, bar_seconds:
             return done("tiempo", float(close[last]), last)        # el mercado cerró entre las dos velas
         if ts[i] >= order.close_ts:
             return done("tiempo", float(close[last]), last) if last is not None else None
+        if dinamico and target is None and ts[i] >= rango[1]:
+            target = objetivo_del_rango(i)             # el rango acaba de cerrar: desde esta vela hay objetivo
         current = moved if be_ts is not None else stop
         hit_stop = low[i] <= current if long else high[i] >= current
-        hit_target = not solo_tiempo and (high[i] >= target if long else low[i] <= target)
+        hit_target = not solo_tiempo and target is not None and (high[i] >= target if long else low[i] <= target)
         if hit_stop:
             return done(moved_result if be_ts is not None else "stop", current, i)
         if hit_target:

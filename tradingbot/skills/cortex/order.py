@@ -40,6 +40,10 @@ class Order:
     be_at: int | None = None
     be_price: float | None = None  # precio que, al tocarlo, pasa el stop a la entrada (Barrido RTH: el Low/High de NY Open); None: sin este breakeven
     be_stop: float | None = None   # adónde pasa el stop al tocar `be_price` (Continuación del RTH: +1,5 R asegurados); None: a la entrada
+    target_desde: int | None = None   # objetivo dinámico (Continuación del RTH): el rango [desde, hasta) (horas del servidor, el NY Open 10-12)
+    target_hasta: int | None = None   # y `target_sd` veces su altura más allá de su High/Low; hasta que cierra, `target` es solo una referencia
+    target_sd: float | None = None
+    target_base: str = ""             # "entrada": el objetivo se mide desde la entrada y no desde el High/Low del rango
     solo_tiempo: bool = False      # sin objetivo: la posición cierra en el stop o por tiempo, al precio de mercado (Barrido PDH/PDL); `target` solo es una referencia
 
     @property
@@ -56,6 +60,10 @@ def close_time(entry_ts: int | None, session_close: int | None) -> int | None:
     return min(limit, session_close) if session_close else limit
 
 
+def _entero(x) -> int | None:
+    return None if x is None else int(x)
+
+
 def _lateral(bias_result) -> dict:
     """Lo que dijo el filtro de lateralidad del sesgo (nada si no se consultó el sesgo)."""
     eff = getattr(bias_result, "efficiency", None)
@@ -69,7 +77,9 @@ def build_order(payload: dict, decision, bias_result) -> Order:
                  tbr.high, tbr.low, tbr.mid, hit.price, hit.levels.get("stop"), hit.levels.get("target"),
                  bias_result.bias.value, float(bias_result.score), decision.reason, "cierre del rango" if hit.levels.get("cierre") else "fin del día de trading",
                  hit.ts or None, close_time(hit.ts, payload.get("session_close")), caso=getattr(hit, "variant", "") or "",
-                 be_price=hit.levels.get("be"), be_stop=hit.levels.get("be_stop"), solo_tiempo=bool(hit.levels.get("solo_tiempo")), **_lateral(bias_result))
+                 be_price=hit.levels.get("be"), be_stop=hit.levels.get("be_stop"), solo_tiempo=bool(hit.levels.get("solo_tiempo")),
+                 target_desde=_entero(hit.levels.get("target_desde")), target_hasta=_entero(hit.levels.get("target_hasta")), target_sd=hit.levels.get("target_sd"),
+                 **_lateral(bias_result))
 
 
 def build_calendar_order(payload: dict, bias_result, reason: str) -> Order:
