@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QLabel, 
                                QVBoxLayout)
 
 from ..settings import clean_symbols
+from .widgets import MAX_MARKETS
 
 # Búsquedas por nombre común -> fragmentos que suelen llevar los símbolos de los brokers.
 ALIASES: dict[str, list[str]] = {
@@ -119,8 +120,12 @@ class WatchlistDialog(QDialog):
 
     # -- acciones ------------------------------------------------------------------------------------
     def add_symbol(self, name: str) -> None:
-        if name.strip().lower() not in {s.lower() for s in self.symbols}:
-            self.chosen.addItem(name.strip())
+        if name.strip().lower() in {s.lower() for s in self.symbols}:
+            return
+        if len(self.symbols) >= MAX_MARKETS:
+            self.hint.setText(f"Como mucho {MAX_MARKETS} mercados (los que caben en el panel Quotes): quita uno para añadir otro.")
+            return
+        self.chosen.addItem(name.strip())
 
     def add_selected(self) -> None:
         picked = [i.text() for i in self.matches.selectedItems()]
