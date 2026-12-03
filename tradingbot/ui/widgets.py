@@ -191,12 +191,15 @@ class MarketCard(QFrame):
             repolish(child)
 
 
+MAX_MARKETS = 8          # tarjetas de Quotes: una sola fila, en la cabecera del panel
+
+
 class MarketsGrid(QWidget):
-    """Cuadrícula de cotizaciones de solo lectura; al pulsar una tarjeta se elige el símbolo."""
+    """Fila de cotizaciones de solo lectura (como mucho MAX_MARKETS); al pulsar una tarjeta se elige el símbolo."""
 
     symbol_selected = Signal(str)
 
-    def __init__(self, symbols: list[str], columns: int = 8) -> None:
+    def __init__(self, symbols: list[str], columns: int = MAX_MARKETS) -> None:
         super().__init__()
         self.cards: dict[str, MarketCard] = {}
         self._columns = columns
@@ -215,7 +218,7 @@ class MarketsGrid(QWidget):
             self._grid.removeWidget(card)
             card.deleteLater()
         self.cards = {}
-        for i, sym in enumerate(symbols):
+        for i, sym in enumerate(symbols[:MAX_MARKETS]):
             card = MarketCard(sym)
             card.clicked.connect(self.symbol_selected)
             self.cards[sym] = card

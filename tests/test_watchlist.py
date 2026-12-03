@@ -107,3 +107,16 @@ def test_quotes_cambia_de_lista_sin_reiniciar():
         assert set(last) == {"EURUSD", "DJ30"} and last["DJ30"] is not None
     finally:
         manager.stop()
+
+
+def test_quotes_muestra_como_mucho_8_mercados_en_una_fila_y_el_editor_no_deja_anadir_mas():
+    from PySide6.QtWidgets import QApplication
+    from tradingbot.ui.watchlist_dialog import WatchlistDialog
+    from tradingbot.ui.widgets import MAX_MARKETS, MarketsGrid
+    QApplication.instance() or QApplication([])
+    names = [f"SYM{i}" for i in range(10)]
+    grid = MarketsGrid(names)
+    assert MAX_MARKETS == 8 and list(grid.cards) == names[:8]
+    dialog = WatchlistDialog(None, names, names[:8])
+    dialog.add_symbol("SYM9")
+    assert dialog.symbols == names[:8] and "8" in dialog.hint.text()

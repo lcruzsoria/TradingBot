@@ -43,7 +43,7 @@ from .theme_dialog import ThemeDialog
 from .watchlist_dialog import WatchlistDialog
 from ..skills.setup.account import outcome
 from .. import envconfig, settings
-from .widgets import STALE_AFTER_SECONDS, BiasCard, MarketsGrid, Panel, RulesList, StatBlock, WeekPanel, repolish
+from .widgets import MAX_MARKETS, BiasCard, MarketsGrid, Panel, RulesList, StatBlock, WeekPanel, repolish
 
 
 RIGHT_WIDTH = 392                    # columna de la derecha (Skills y debajo) y área Stats, encima: mismo ancho
@@ -300,12 +300,16 @@ class MainWindow(QMainWindow):
         left = QVBoxLayout()
         left.setSpacing(10)
 
-        self.markets_panel = Panel("Quotes", "Pulsa una tarjeta para ver su gráfico")   # como su skill en el hexágono
+        self.markets_panel = Panel("Quotes")            # como su skill en el hexágono
+        self.markets_panel.title.setToolTip("Pulsa una tarjeta para ver su gráfico")
+        self.markets_panel.note.hide()
+        head = self.markets_panel.head
+        head.takeAt(1)                                  # sin el hueco entre el título y la nota: ahí van las tarjetas
+        self.markets = MarketsGrid(self.watchlist)      # una fila de hasta 8 tarjetas, en la misma línea que el título
+        head.insertWidget(1, self.markets, 1)
         self.edit_markets_btn = QPushButton("Editar")
-        self.edit_markets_btn.setToolTip("Elegir qué mercados se muestran")
+        self.edit_markets_btn.setToolTip(f"Elegir qué mercados se muestran (hasta {MAX_MARKETS})")
         self.markets_panel.add_header_widget(self.edit_markets_btn)
-        self.markets = MarketsGrid(self.watchlist)
-        self.markets_panel.body.addWidget(self.markets)
         left.addWidget(self.markets_panel)
 
         chart_panel = Panel("Gráfico")
@@ -925,7 +929,6 @@ class MainWindow(QMainWindow):
         kept = self._match_symbol(self.current_symbol)
         self.current_symbol = kept or (symbols[0] if symbols else "")
         self.markets.set_selected(self.current_symbol)
-        self.markets_panel.note.setText("Pulsa una tarjeta para ver su gráfico")
         try:
             settings.save_watchlist(symbols, profile=self.profile_name)      # cada perfil, su lista
         except OSError as exc:
@@ -1185,8 +1188,6 @@ class MainWindow(QMainWindow):
         if live:
             freshest = max(q.ts for q in live)
             self._show_last_tick(freshest, p.get("server_offset"), p.get("offset_source"))
-            open_n = sum(1 for q in live if freshest - q.ts <= STALE_AFTER_SECONDS)
-            self.markets_panel.note.setText(f"{open_n} abiertos. Pulsa una tarjeta para ver su gráfico")
         self._apply_account(account)
 
     def _show_last_tick(self, server_ts: int, offset: int | None, source: str | None) -> None:
