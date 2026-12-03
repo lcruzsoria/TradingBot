@@ -3,9 +3,10 @@ from __future__ import annotations
 
 from ...core import Event, Skill, background_of, register_skill
 from ...clock import server_minus_ny
-from .zones import (DEFAULT_DAYS, DEFAULT_LEVEL_DAYS, DEFAULT_LINE_OPACITY, DEFAULT_MAX_TF_MINUTES, DEFAULT_OPACITY, compute,
+from .zones import (DEFAULT_DAYS, DEFAULT_LINE_OPACITY, DEFAULT_MAX_TF_MINUTES, DEFAULT_OPACITY, compute,
                     zones_from_settings)
 from ...timeframes import display_label, minutes
+from ..levels.daylevels import DEFAULT_DAY_START, DEFAULT_INDEX_DAY_START, DEFAULT_US_INDICES, is_us_index, parse_time
 
 
 @register_skill("tbr")
@@ -42,9 +43,11 @@ class TbrSkill(Skill):
         keys = own.get_list("ZONES", []) if own is not None else []
         self.zones = zones_from_settings(self.settings, keys or None, own)
         self.days = self.settings.get_int("DAYS", DEFAULT_DAYS)
-        self.level_days = self.settings.get_float("LEVEL_DAYS", DEFAULT_LEVEL_DAYS)
-        if self.level_days <= 0:
-            raise ValueError(f"TBR_LEVEL_DAYS={self.level_days:g} debe ser mayor que 0.")
+        levels = env.section("LEVELS") if env is not None else None       # cambio de día de cada mercado (como los niveles del día)
+        get = (lambda k, d: levels.get(k, d)) if levels is not None else (lambda k, d: d)
+        self.day_start = parse_time(get("DAY_START", DEFAULT_DAY_START), "LEVELS_DAY_START")
+        self.index_day_start = parse_time(get("INDEX_DAY_START", DEFAULT_INDEX_DAY_START), "LEVELS_INDEX_DAY_START")
+        self.us_indices = levels.get_list("US_INDICES", list(DEFAULT_US_INDICES)) if levels is not None else list(DEFAULT_US_INDICES)
         self.max_tf = self.settings.get_int("MAX_TF_MINUTES", DEFAULT_MAX_TF_MINUTES)
         opacity = self.settings.get_float("OPACITY", DEFAULT_OPACITY)
         line_opacity = self.settings.get_float("LINE_OPACITY", DEFAULT_LINE_OPACITY)
@@ -81,7 +84,8 @@ class TbrSkill(Skill):
         if available:
             df = p["df"]
             sessions = compute(df["ts"].to_numpy(), df["high"].to_numpy(), df["low"].to_numpy(), self.zones, ahead,
-                               minutes(tf), self.days, self.level_days)
+                               minutes(tf), self.days,
+                               self.index_day_start if is_us_index(p["symbol"], self.us_indices) else self.day_start)
         if not background:
             self.set_caption(f"{len(sessions)} zonas" if available else f"no en {display_label(tf)}")
         self.publish("tbr.updated", {"symbol": p["symbol"], "timeframe": tf, "sessions": sessions,

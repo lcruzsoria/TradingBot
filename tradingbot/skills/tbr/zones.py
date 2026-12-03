@@ -26,7 +26,7 @@ DEFAULT_DAYS = 10
 DEFAULT_OPACITY = 12     # % de opacidad del relleno de las zonas (traslúcido)
 DEFAULT_LINE_OPACITY = 60   # % de opacidad de las líneas High, Low y 50 %
 DEFAULT_MAX_TF_MINUTES = 60
-DEFAULT_LEVEL_DAYS = 2   # High, Low y 50 % se prolongan como mucho estos días desde el final de su zona (no llenan el gráfico de TBR viejos)
+DEFAULT_DAY_START = 17 * 60   # cambio de día de trading (minutos NY; los índices USA, 18:00): los niveles sin tomar se cortan en el del día siguiente
 DEFAULT_ZONES = (        # zonas de trabajo: clave, nombre, horario NY, color
     ("ASIA", "Asia", "20:00-00:00", "#FFD60A"),
     ("LONDON", "London", "02:00-05:00", "#FF3B30"),
@@ -129,12 +129,14 @@ def zones_from_settings(settings, keys: list[str] | None = None, overrides=None)
 
 
 def compute(ts, high, low, zones: list[Zone], server_ahead: int, tf_minutes: int,
-            days: int = DEFAULT_DAYS, level_days: float = DEFAULT_LEVEL_DAYS) -> list[Session]:
+            days: int = DEFAULT_DAYS, day_start: int = DEFAULT_DAY_START) -> list[Session]:
     """Zonas y niveles de los últimos `days` días (naturales, en hora de NY).
 
     `ts` son las horas de apertura de las velas (servidor, segundos), ordenadas. Una vela pertenece a la zona si se
-    solapa con ella (así H1 también recoge la franja 13:30-16:30). `level_days`: los niveles High / Low / 50 % se cortan
-    a ese número de días del final de la zona aunque nadie los haya tomado (solo el dibujo: `taken` mira todas las velas).
+    solapa con ella (así H1 también recoge la franja 13:30-16:30). `day_start`: hora de NY (minutos) del cambio de día de
+    trading del mercado. Los niveles High / Low / 50 % sin tomar se dejan de dibujar en el cambio de día que cierra el día de
+    trading siguiente al de la zona (London del lunes: hasta el martes a las 17:00 / 18:00; el viernes pasa al lunes). Solo el
+    dibujo: `taken` mira todas las velas.
     """
     n = len(ts)
     if n == 0 or not zones or days <= 0:
@@ -159,8 +161,7 @@ def compute(ts, high, low, zones: list[Zone], server_ahead: int, tf_minutes: int
             if complete:
                 mid = (hi + lo) / 2
                 after_h, after_l = high[i1:], low[i1:]
-                stop = int(np.searchsorted(ny, end + level_days * DAY, "left"))
-                cap = stop - 0.5 if stop < n else float("inf")       # hasta aquí llega la línea (si aún no han pasado los días, sigue al borde)
+                cap = _day_after_cap(ny, end, day_start * 60)
                 levels = tuple(_level(kind, price, hit, x1, i1, n, cap) for kind, price, hit in (
                     ("high", hi, after_h >= hi),
                     ("low", lo, after_l <= lo),
@@ -169,6 +170,19 @@ def compute(ts, high, low, zones: list[Zone], server_ahead: int, tf_minutes: int
             out.append(Session(zone, date.fromordinal(date(1970, 1, 1).toordinal() + day), x0, x1, complete, hi, lo,
                                levels))
     return out
+
+
+def _day_after_cap(ny: np.ndarray, end: int, ds: int) -> float:
+    """Hasta dónde (x) llegan los niveles sin tomar de una zona que acaba en `end` (NY, s): el cambio de día que cierra el día de
+    trading siguiente al de la zona. Si ese día aún no ha terminado, hasta el borde (inf)."""
+    n = len(ny)
+    first = -((ds - end) // DAY) * DAY + ds                         # primer cambio de día a la hora de la zona o después
+    j = int(np.searchsorted(ny, first, "left"))                     # primera vela del día de trading siguiente (tras el fin de semana)
+    if j >= n:
+        return float("inf")
+    close = ((int(ny[j]) - ds) // DAY + 1) * DAY + ds               # cambio de día que cierra ese día de trading
+    stop = int(np.searchsorted(ny, close, "left"))
+    return stop - 0.5 if stop < n else float("inf")
 
 
 def _level(kind: str, price: float, hit: np.ndarray, x0: float, i1: int, n: int, cap: float = float("inf")) -> Level:

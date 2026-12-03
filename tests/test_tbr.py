@@ -261,17 +261,18 @@ def test_una_zona_con_draw_false_se_calcula_pero_no_se_dibuja():
     assert {s.zone.key for s in chart._tbr_sessions} == {"NY_AM"}
 
 
-def test_los_niveles_llegan_como_mucho_2_dias_despues_del_final_de_la_zona():
-    from tradingbot.skills.tbr.zones import DEFAULT_LEVEL_DAYS
-    assert DEFAULT_LEVEL_DAYS == 2
+def test_los_niveles_sin_tomar_se_cortan_en_el_cambio_de_dia_del_dia_siguiente():
+    """London del lunes (NAS100, día de 18:00 a 18:00): sin tomar, llega hasta el martes a las 18:00."""
     zone = Zone("LONDON", "London", 120, 300, "#FF3B30")
-    hours = np.arange(2, 2 + 24 * 4, 1.0)                             # 4 días de velas H1 desde las 02:00 NY
+    hours = [h for h in np.arange(-24 + 2, 24 * 3, 1.0) if not (17 <= h % 24 < 18)]   # velas H1 desde el lunes 02:00, sin la pausa 17-18
     ts = np.array([server_ts(h) for h in hours], dtype=np.int64)
-    high = np.where(hours < 5, 110.0, 105.0)                          # nadie vuelve a tocar el High ni el Low de London
-    low = np.where(hours < 5, 100.0, 104.0)
-    old = [s for s in compute(ts, high, low, [zone], AHEAD, 60, 5) if s.day == NY_DAY.date()][0]
-    level = {l.kind: l for l in old.levels}
-    end_ts = server_ts(5 + 48)                                        # final de London + 2 días
-    assert not level["high"].taken and level["high"].x1 == float(np.searchsorted(ts, end_ts)) - 0.5
-    young = compute(ts[:30], high[:30], low[:30], [zone], AHEAD, 60, 5)[0]   # aún no han pasado 2 días: llega al borde
-    assert young.day == NY_DAY.date() and {l.kind: l for l in young.levels}["high"].x1 == 30 - 1 + tbr.EXTEND_BARS
+    first = np.array([h < -24 + 5 for h in hours])                    # nadie vuelve a tocar el High ni el Low de London del lunes
+    high = np.where(first, 110.0, 105.0)
+    low = np.where(first, 100.0, 104.0)
+    monday = compute(ts, high, low, [zone], AHEAD, 60, 10, 18 * 60)[0]
+    assert monday.day.weekday() == 0
+    level = {l.kind: l for l in monday.levels}
+    assert not level["high"].taken
+    assert level["high"].x1 == float(np.searchsorted(ts, server_ts(18))) - 0.5        # martes 18:00 (NY_DAY es martes)
+    young = compute(ts[:30], high[:30], low[:30], [zone], AHEAD, 60, 10, 18 * 60)[0]   # el martes aún no ha cerrado: llega al borde
+    assert {l.kind: l for l in young.levels}["high"].x1 == 30 - 1 + tbr.EXTEND_BARS
