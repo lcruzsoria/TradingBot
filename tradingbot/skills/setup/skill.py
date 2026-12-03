@@ -132,6 +132,15 @@ class SetupSkill(Skill):
         if self.live:
             self._live_order(order)
             return
+        if trackable(order) and (known := self._already_closed(order)) is not None:
+            # Repaso del arranque (o de la sincronización con el bot cerrado): la operación ya cerró y está en el diario.
+            # No vuelve a abrirse (con velas que no llegan a su fecha se quedaría abierta, con su P/L flotante): sale con su
+            # cierre anotado, que Stats y la cuenta ya tienen (no cuenta dos veces) y que libera el mercado en Cortex.
+            self.publish("setup.closed", {"order": order, "closed": known, "sent": False,
+                                          "consolidate_at": self.schedule.due(order.symbol, known.exit_ts),
+                                          "consolidate_hours": self.schedule.hours(order.symbol)})
+            self.set_caption(f"ya cerrada: {order.direction.capitalize()} {order.symbol} ({known.result})")
+            return
         if trackable(order):
             self.positions.append(order)
             store.save(self.positions, self.file)
@@ -143,6 +152,19 @@ class SetupSkill(Skill):
                      "breakeven o tiempo), y pasará al saldo virtual del perfil al consolidar.")
         self.publish("setup.executed", {"order": order, "sent": False, "note": note,
                                         "risk_amount": self.account.risk_amount(self.risk_pct) if self.account.started else None})
+
+    def _already_closed(self, order):
+        """El cierre de `order` si el diario del forwardtest ya lo tiene (misma operación: mercado, temporalidad, dirección,
+        patrón y vela de entrada); None si es nueva."""
+        from ..stats.session import trade_key
+        key = trade_key(order)
+        if key is None:
+            return None
+        try:
+            closes = self.journal.closes()
+        except OSError:
+            return None
+        return next((c for o, c in closes if trade_key(o) == key), None)
 
     def _live_order(self, order) -> None:
         """Perfil que opera de verdad: solo abre en MT5 las señales nuevas; lo que no llega a la cuenta no cuenta (no entra

@@ -138,3 +138,26 @@ def test_el_cierre_guarda_la_maxima_perdida_latente_en_r():
     assert win.result == "objetivo" and win.min_r == pytest.approx(-0.5)
     short = resolve(order("short", stop=101.0, target=98.0), *bars([(100.6, 99.2, 99.4), (100.0, 97.9, 98.0)]))
     assert short.min_r == pytest.approx(-0.6)                                           # corto: el máximo manda
+
+
+def test_setup_no_reabre_una_operacion_que_el_diario_ya_tiene_cerrada(tmp_path):
+    """Repaso del arranque o de la sincronización: Cortex vuelve a anunciar una operación vieja. Si el diario ya la tiene
+    cerrada no pasa a abiertas (con velas que no llegan a su fecha se quedaría con P/L flotante): sale con su cierre."""
+    from tradingbot.core import EventBus, Services, SkillManager
+    from tradingbot.envconfig import EnvConfig, parse
+    from tradingbot.skills.setup.positions import Closed
+    from tradingbot.skills.stats.journal import Journal
+    import tradingbot.skills  # noqa: F401
+    o = order()
+    Journal(tmp_path / "forwardtest").closed(o, Closed("stop", 99.0, T0 + STEP, -1.0, -1.0, None, 0.3, -1.0))
+    bus, closed = EventBus(), []
+    bus.subscribe("t", "setup.closed", closed.append)
+    manager = SkillManager(bus, Services(None, None, {"app": {"data_dir": str(tmp_path)}}, EnvConfig(parse(""))),
+                           [{"type": "setup"}])
+    manager.start()
+    bus.publish("setup.order", {"order": Order(**o.__dict__)}, source="cortex")
+    bus.publish("setup.order", {"order": Order(**{**o.__dict__, "entry_ts": T0 + 2 * STEP})}, source="cortex")   # una nueva
+    time.sleep(0.3)
+    manager.stop()
+    assert len(closed) == 1 and closed[0].payload["closed"].result == "stop" and closed[0].payload["closed"].r == -1.0
+    assert [p.entry_ts for p in manager.skills["setup"].positions] == [T0 + 2 * STEP]
