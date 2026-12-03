@@ -426,9 +426,10 @@ def test_barrido_continuacion_toca_el_50_y_entra_a_favor_de_la_rotura_con_stop_4
     from tradingbot.skills.barrido.continuacion import Ajustes, KEY, analizar
     toca = (96, 98, 94, 97)                                              # toca el 50 % del RTH (95) con la mecha
     sin_toque = (97, 99, 96, 98)
-    hits, _ = analizar(_barrido_ctx([IN, toca, (97, 104, 96, 103)]))     # 10:05 cierra por encima: largo a favor
+    rth = Ajustes(target="rth")                                          # objetivo de la regla anterior (el otro lado del RTH, mínimo 2R)
+    hits, _ = analizar(_barrido_ctx([IN, toca, (97, 104, 96, 103)]), rth)     # 10:05 cierra por encima: largo a favor
     assert [(h.key, h.direction, h.x, h.price, h.levels) for h in hits] == [(KEY, "long", 2, 103.0, {"stop": 63.0, "target": 183.0})]
-    hits, _ = analizar(_barrido_ctx([IN, toca, (92, 93, 86, 88)]))       # por debajo: corto (cualquier lado)
+    hits, _ = analizar(_barrido_ctx([IN, toca, (92, 93, 86, 88)]), rth)       # por debajo: corto (cualquier lado)
     assert [(h.direction, h.levels) for h in hits] == [("short", {"stop": 128.0, "target": 8.0})]
     assert analizar(_barrido_ctx([IN, sin_toque, (97, 104, 96, 103)]))[0] == []      # rompe sin haber tocado el 50 %
     assert analizar(_barrido_ctx([IN, (97, 104, 94, 103)]))[0] == []                 # el toque de la propia vela que rompe no cuenta
@@ -436,7 +437,7 @@ def test_barrido_continuacion_toca_el_50_y_entra_a_favor_de_la_rotura_con_stop_4
     tarde = [IN] + [sin_toque] * 11 + [toca, (97, 104, 96, 103)]                       # la rotura es la vela de las 11:00: anulado
     assert analizar(_barrido_ctx(tarde))[0] == []
     assert analizar(_barrido_ctx([IN, toca, (97, 104, 96, 103)], symbol="SP500"))[0] == []   # solo Nasdaq
-    a = Ajustes.desde(EnvConfig(parse("STOP_POINTS=10\nRR=3\nMARKETS=SP500\n")))
+    a = Ajustes.desde(EnvConfig(parse("STOP_POINTS=10\nRR=3\nMARKETS=SP500\nTARGET=rth\n")))
     hits, _ = analizar(_barrido_ctx([IN, toca, (97, 104, 96, 103)], symbol="SP500"), a)
     assert hits[0].levels == {"stop": 93.0, "target": 133.0, "be": 123.0, "be_stop": 118.0}   # objetivo a 3R: a +2R asegura +1,5R
     with pytest.raises(ValueError, match="BARRIDO_CONTINUACION_RR"):
@@ -448,10 +449,10 @@ def test_barrido_continuacion_objetivo_en_el_otro_lado_del_rth_y_stop_asegurado_
     from tradingbot.skills.barrido.continuacion import Ajustes, analizar
     from tradingbot.skills.setup.positions import resolve
     rango = (100.0, 0.0)                                                 # RTH de 100 puntos: 50 % en 50
-    hits, _ = analizar(_barrido_ctx([(50, 60, 45, 55), (55, 60, 48, 58), (58, 104, 57, 103)], rth=rango))
+    hits, _ = analizar(_barrido_ctx([(50, 60, 45, 55), (55, 60, 48, 58), (58, 104, 57, 103)], rth=rango), Ajustes(target="rth"))
     # largo en 103: el otro lado (el Low, 0) queda a 103 puntos = 2,6 R > 2R -> objetivo 206; a +2R (183) el stop pasa a +1,5R (163)
     assert hits[0].levels == {"stop": 63.0, "target": 206.0, "be": 183.0, "be_stop": 163.0}
-    sin_lock = Ajustes.desde(EnvConfig(parse("LOCK_AT=0\n")))
+    sin_lock = Ajustes.desde(EnvConfig(parse("LOCK_AT=0\nTARGET=rth\n")))
     assert analizar(_barrido_ctx([(50, 60, 45, 55), (55, 60, 48, 58), (58, 104, 57, 103)], rth=rango), sin_lock)[0][0].levels == {
         "stop": 63.0, "target": 206.0}
     with pytest.raises(ValueError, match="LOCK_R"):
@@ -462,6 +463,31 @@ def test_barrido_continuacion_objetivo_en_el_otro_lado_del_rth_y_stop_asegurado_
     ts = np.array([0, 300, 600, 900])
     done = resolve(order, ts, np.array([110, 190, 170, 165]), np.array([100, 150, 165, 160]), np.array([105, 180, 168, 161]), None, 300)
     assert (done.result, done.exit_price, round(done.r, 2)) == ("asegurado", 163.0, 1.5)
+
+
+def test_barrido_continuacion_objetivo_a_2_sd_del_ny_open_solo_cuando_cierra():
+    from types import SimpleNamespace
+    from tradingbot.skills.barrido.continuacion import Ajustes, analizar
+    from tradingbot.skills.setup.positions import resolve
+    a = Ajustes.desde(None)
+    assert (a.target, a.target_sd, a.sd_step, a.target_hours) == ("ny_open", 2.0, 0.125, (600, 720))
+    toca = (96, 98, 94, 97)
+    hits, _ = analizar(_barrido_ctx([IN, toca, (97, 104, 96, 103)]), a)       # largo en 103 a las 10:05; el NY Open aún se forma
+    lv = hits[0].levels
+    assert (lv["target_desde"], lv["target_hasta"], lv["target_sd"]) == (36000, 43200, 0.25)     # 10:00-12:00 (NY = servidor) y 2 x 1/8
+    assert lv["target"] == 106.5                                               # referencia con lo formado desde las 10:00 (High 104, Low 94)
+    assert (lv["be"], lv["be_stop"]) == (183.0, 163.0)                         # el asegurado se arma aunque aún no haya objetivo
+    with pytest.raises(ValueError, match="BARRIDO_CONTINUACION_TARGET"):
+        Ajustes.desde(EnvConfig(parse("TARGET=luna\n")))
+    # Setup: sin objetivo hasta que cierra el rango [0, 900); desde la vela de 900, objetivo = High 120 + 0,25 x 40 = 130
+    order = SimpleNamespace(direction="long", price=100.0, stop=90.0, target=101.0, entry_ts=300, close_ts=10_000, target_desde=0,
+                            target_hasta=900, target_sd=0.25)
+    ts = np.array([0, 300, 600, 900, 1200])
+    high, low = np.array([105, 120, 115, 125, 131]), np.array([80, 99, 100, 110, 120])
+    done = resolve(order, ts, high, low, high - 1, None, 300)
+    assert (done.result, done.exit_price, int(done.exit_ts)) == ("objetivo", 130.0, 1200)    # 120 y 115 superan la referencia (101) pero no cuentan
+    order_e = SimpleNamespace(**{**vars(order), "target_base": "entrada"})                  # medido desde la entrada: 100 + 0,25 x 40 = 110
+    assert resolve(order_e, ts, high, low, high - 1, None, 300).exit_price == 110.0
 
 
 def test_barrido_rth_casos_sin_setup():

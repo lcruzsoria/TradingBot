@@ -45,7 +45,8 @@ def trades_of(symbol: str, df: pd.DataFrame, zones, ajustes: Ajustes, since: dat
                 continue
             close_ts = min(hit.ts + 24 * 3600, cierre_del_dia(hit.ts, AHEAD, DAY_END))
             order = SimpleNamespace(direction=hit.direction, price=hit.price, stop=hit.levels["stop"], target=hit.levels["target"],
-                                    entry_ts=hit.ts, close_ts=close_ts, be_price=hit.levels.get("be"), be_stop=hit.levels.get("be_stop"))
+                                    entry_ts=hit.ts, close_ts=close_ts, be_price=hit.levels.get("be"), be_stop=hit.levels.get("be_stop"),
+                                    target_desde=hit.levels.get("target_desde"), target_hasta=hit.levels.get("target_hasta"), target_sd=hit.levels.get("target_sd"))
             closed = resolve(order, ts, h, l, c, None, TF_MIN * 60)
             out.append({"symbol": symbol, "day": ctx.tbr.day, "direction": hit.direction, "entry_ts": hit.ts, "entry": hit.price,
                         "stop": order.stop, "target": order.target, "be": order.be_price,

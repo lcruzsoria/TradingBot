@@ -157,7 +157,7 @@ def cierre_del_dia(ts: int, ahead: int, end_minutes: int) -> int:
 
 
 def _figura_posicion(ctx: Contexto, direction: str, t: int, entry: float, stop: float, target: float, label: str,
-                     be_price: float | None = None, key: str = KEY, be_stop: float | None = None) -> Figure:
+                     be_price: float | None = None, key: str = KEY, be_stop: float | None = None, extra: dict | None = None) -> Figure:
     """Posición para el gráfico: de la vela de la entrada a la del cierre (o a la última vela si sigue abierta)."""
     close = int(ctx.ts[t]) + MAX_HOLD_SECONDS
     if ctx.day_end:
@@ -166,7 +166,8 @@ def _figura_posicion(ctx: Contexto, direction: str, t: int, entry: float, stop: 
     tf_sec = ctx.tf_minutes * 60
     kind, idx = None, min(limit, len(ctx.ts) - 1)
     if limit >= t:
-        order = SimpleNamespace(direction=direction, pattern_key=key, price=entry, stop=stop, target=target, entry_ts=int(ctx.ts[t]), close_ts=close, be_price=be_price, be_stop=be_stop)
+        order = SimpleNamespace(direction=direction, pattern_key=key, price=entry, stop=stop, target=target, entry_ts=int(ctx.ts[t]), close_ts=close, be_price=be_price, be_stop=be_stop,
+                                **(extra or {}))          # `extra`: el objetivo dinámico de la Continuación (target_desde, target_hasta, target_sd)
         end = limit + 1
         done = resolve(order, ctx.ts[:end], ctx.high[:end], ctx.low[:end], ctx.close[:end], ctx.be_r, tf_sec)
         if done is not None:
